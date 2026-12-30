@@ -37,9 +37,10 @@ for insert to authenticated with check (
     select 1
     from public.students s
     join public.assignments a on a.student_id = s.id
-    where s.id = student_id
+    where s.id = public.assignment_completions.student_id
       and s.user_id = auth.uid()
-      and a.id = assignment_id
+      and a.id = public.assignment_completions.assignment_id
+      and a.student_id = public.assignment_completions.student_id
   )
 );
 
@@ -48,7 +49,8 @@ create policy "assignment_completions_student_delete" on public.assignment_compl
 for delete to authenticated using (
   exists (
     select 1 from public.students s
-    where s.id = student_id and s.user_id = auth.uid()
+    where s.id = public.assignment_completions.student_id
+      and s.user_id = auth.uid()
   )
 );
 
@@ -84,13 +86,14 @@ create policy "sessions_student_insert" on public.practice_sessions
 for insert to authenticated with check (
   exists (
     select 1 from public.students s
-    where s.id = student_id
+    where s.id = public.practice_sessions.student_id
       and s.user_id = auth.uid()
       and (
-        assignment_id is null
+        public.practice_sessions.assignment_id is null
         or exists (
           select 1 from public.assignments a
-          where a.id = assignment_id and a.student_id = student_id
+          where a.id = public.practice_sessions.assignment_id
+            and a.student_id = public.practice_sessions.student_id
         )
       )
   )
