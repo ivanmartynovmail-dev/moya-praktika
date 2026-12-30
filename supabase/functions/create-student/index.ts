@@ -26,14 +26,16 @@ Deno.serve(async (req) => {
   const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "teacher") return Response.json({ error: "Only a teacher can create student accounts" }, { status: 403, headers: cors });
 
-  let body: { display_name?: string; notes?: string };
+  let body: { display_name?: string; notes?: string; login?: string; password?: string };
   try { body = await req.json(); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400, headers: cors }); }
   const displayName = (body.display_name ?? "").trim();
   if (displayName.length < 2 || displayName.length > 100) return Response.json({ error: "Enter the student's name" }, { status: 400, headers: cors });
 
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
-  const login = `student${suffix}@students.moyapraktika.app`;
-  const password = `Piano${1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000}`;
+  const login = (body.login ?? "").trim().toLowerCase() || `student${suffix}@students.moyapraktika.app`;
+  const password = body.password ?? `Piano${1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000}`;
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(login)) return Response.json({ error: "Логин должен быть адресом электронной почты" }, { status: 400, headers: cors });
+  if (password.length < 8 || password.length > 72) return Response.json({ error: "Пароль должен содержать от 8 до 72 символов" }, { status: 400, headers: cors });
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: login, password, email_confirm: true, user_metadata: { display_name: displayName }
   });
