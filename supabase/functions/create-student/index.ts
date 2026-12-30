@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
   const login = `student${suffix}@students.moyapraktika.app`;
-  const password = `Mp!${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  const password = `Piano${1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000}`;
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: login, password, email_confirm: true, user_metadata: { display_name: displayName }
   });
