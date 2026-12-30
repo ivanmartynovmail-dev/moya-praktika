@@ -61,6 +61,7 @@ private fun MoyaPraktikaApp() {
     val context = LocalContext.current
     val videoDirectory = remember { File(context.filesDir, "practice_videos") }
     var page by remember { mutableStateOf(AppPage.HOME) }
+    var selectedDate by remember { mutableStateOf(java.time.LocalDate.now()) }
     var plannedMinutes by remember { mutableIntStateOf(20) }
     var lastVideo by remember { mutableStateOf<String?>(null) }
 
@@ -78,8 +79,13 @@ private fun MoyaPraktikaApp() {
                     plannedMinutes = plannedMinutes,
                     onMinutesChange = { plannedMinutes = it },
                     onStart = { page = AppPage.RECORD },
-                    onHistory = { page = AppPage.HISTORY }
+                    onHistory = { page = AppPage.HISTORY },
+                    onCalendar = { page = AppPage.CALENDAR },
+                    onStats = { page = AppPage.STATS },
+                    onSelectDate = { selectedDate = it }
                 )
+                AppPage.CALENDAR -> CalendarScreen(selectedDate = selectedDate, onSelectDate = { selectedDate = it }, onBack = { page = AppPage.HOME })
+                AppPage.STATS -> StatsScreen(videoDirectory = videoDirectory, onBack = { page = AppPage.HOME })
                 AppPage.RECORD -> RecordingScreen(
                     plannedMinutes = plannedMinutes,
                     onFinished = { path ->
@@ -102,73 +108,149 @@ private fun MoyaPraktikaApp() {
     }
 }
 
-private enum class AppPage { HOME, RECORD, DONE, HISTORY }
+private enum class AppPage { HOME, CALENDAR, STATS, RECORD, DONE, HISTORY }
 
 @Composable
 private fun HomeScreen(
-    plannedMinutes: Int,
-    onMinutesChange: (Int) -> Unit,
-    onStart: () -> Unit,
-    onHistory: () -> Unit
+    plannedMinutes: Int, onMinutesChange: (Int) -> Unit, onStart: () -> Unit,
+    onHistory: () -> Unit, onCalendar: () -> Unit, onStats: () -> Unit,
+    onSelectDate: (java.time.LocalDate) -> Unit
 ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("МОЯ ПРАКТИКА", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("Домашние занятия по музыке", color = Color.Gray, fontSize = 13.sp)
+    val today = java.time.LocalDate.now()
+    Column(Modifier.fillMaxSize().background(Paper)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("МОЯ ПРАКТИКА", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
+                    Text("Твой музыкальный дневник", color = Color(0xFF78838B), fontSize = 13.sp)
+                }
+                Surface(shape = RoundedCornerShape(15.dp), color = Color(0xFFE2EEE8), modifier = Modifier.size(46.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(27.dp)) }
+                }
             }
-            Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(34.dp))
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Ink)) {
+                Column(Modifier.fillMaxWidth().padding(21.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(today.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru"))).uppercase(), color = Color(0xFFB7D2C7), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Время для музыки", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Небольшая практика каждый день — большой шаг вперёд.", color = Color(0xFFD8E1E5), fontSize = 13.sp)
+                    Spacer(Modifier.height(3.dp))
+                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+                        Icon(Icons.Default.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Начать занятие", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("На этой неделе", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onCalendar) { Text("Весь календарь", color = Accent) }
+            }
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 15.dp, horizontal = 7.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    val monday = today.with(java.time.DayOfWeek.MONDAY)
+                    repeat(7) { i ->
+                        val date = monday.plusDays(i.toLong())
+                        val chosen = date == today
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale("ru")).take(2).uppercase(), color = Color(0xFF89939A), fontSize = 10.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Surface(shape = RoundedCornerShape(12.dp), color = if (chosen) Accent else Color.Transparent, modifier = Modifier.size(34.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Text(date.dayOfMonth.toString(), color = if (chosen) Color.White else Ink, fontWeight = FontWeight.SemiBold) }
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            Box(Modifier.size(4.dp).background(if (chosen) Accent else Color(0xFFE4E8E5), RoundedCornerShape(4.dp)))
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("План занятия", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("На сегодня", color = Color(0xFF89939A), fontSize = 12.sp)
+            }
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    TaskRow("Гамма и упражнения", "5 мин")
+                    HorizontalDivider(color = Color(0xFFEDF0ED))
+                    TaskRow("Этюд", "5 мин")
+                    HorizontalDivider(color = Color(0xFFEDF0ED))
+                    TaskRow("Работа над пьесой", "10 мин")
+                }
+            }
+            Text("Сколько планируешь заниматься?", color = Ink, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 15, 20, 30).forEach { value -> FilterChip(selected = plannedMinutes == value, onClick = { onMinutesChange(value) }, label = { Text("$value мин") }) }
+            }
         }
+        NavigationBar(containerColor = Color.White, tonalElevation = 4.dp) {
+            NavigationBarItem(selected = true, onClick = {}, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Главная") })
+            NavigationBarItem(selected = false, onClick = onCalendar, icon = { Icon(Icons.Default.DateRange, null) }, label = { Text("Календарь") })
+            NavigationBarItem(selected = false, onClick = onStats, icon = { Icon(Icons.Default.BarChart, null) }, label = { Text("Прогресс") })
+            NavigationBarItem(selected = false, onClick = onHistory, icon = { Icon(Icons.Default.History, null) }, label = { Text("История") })
+        }
+    }
+}
+
+@Composable
+private fun CalendarScreen(selectedDate: java.time.LocalDate, onSelectDate: (java.time.LocalDate) -> Unit, onBack: () -> Unit) {
+    val month = selectedDate.withDayOfMonth(1)
+    val days = month.lengthOfMonth()
+    val offset = (month.dayOfWeek.value + 6) % 7
+    Column(Modifier.fillMaxSize().background(Paper).padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        TextButton(onClick = onBack) { Text("← На главную", color = Accent) }
+        Text("Календарь", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(month.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("ru")).replaceFirstChar { it.uppercase() } + " " + month.year, Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { onSelectDate(selectedDate.minusMonths(1)) }) { Text("‹") }
+                    TextButton(onClick = { onSelectDate(selectedDate.plusMonths(1)) }) { Text("›") }
+                }
+                Row { listOf("ПН","ВТ","СР","ЧТ","ПТ","СБ","ВС").forEach { Text(it, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.Gray, fontSize = 11.sp) } }
+                val cells = ((offset + days + 6) / 7) * 7
+                for (week in 0 until cells / 7) {
+                    Row {
+                        for (dayCol in 0..6) {
+                            val day = week * 7 + dayCol - offset + 1
+                            Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp).then(if (day in 1..days && selectedDate.dayOfMonth == day) Modifier.background(Accent, RoundedCornerShape(12.dp)) else Modifier), contentAlignment = Alignment.Center) {
+                                if (day in 1..days) TextButton(onClick = { onSelectDate(month.withDayOfMonth(day)) }, contentPadding = PaddingValues(0.dp)) {
+                                    Text(day.toString(), color = if (selectedDate.dayOfMonth == day) Color.White else Ink)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru"))), color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Домашняя практика", color = Accent, fontWeight = FontWeight.Medium)
+                Text("Здесь будут отображаться занятия и задания, назначенные преподавателем.", color = Color.Gray, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsScreen(videoDirectory: File, onBack: () -> Unit) {
+    val videos = videoDirectory.listFiles()?.filter { it.isFile && it.extension.equals("mp4", true) } ?: emptyList()
+    Column(Modifier.fillMaxSize().background(Paper).padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        TextButton(onClick = onBack) { Text("← На главную", color = Accent) }
+        Text("Мой прогресс", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Ink)
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Ink)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("ПРИВЕТ!", color = Color(0xFFBFCBD6), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("Пора позаниматься музыкой", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                Text("Сегодняшнее занятие ждёт тебя.", color = Color(0xFFD8E0E7), fontSize = 14.sp)
+            Column(Modifier.padding(22.dp)) {
+                Text("СОХРАНЁННЫЕ ЗАНЯТИЯ", color = Color(0xFFB7D2C7), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(videos.size.toString(), color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Bold)
+                Text("видеозаписей на этом устройстве", color = Color(0xFFD8E1E5), fontSize = 13.sp)
             }
         }
-        Text("Задание на сегодня", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Card(shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TaskRow("Гамма До мажор", "5 минут")
-                HorizontalDivider()
-                TaskRow("Этюд", "5 минут")
-                HorizontalDivider()
-                TaskRow("Изучаемая пьеса", "10 минут")
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Регулярность занятий", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Записывай домашние занятия, чтобы постепенно видеть свою историю и прогресс.", color = Color.Gray, fontSize = 14.sp)
+                Text("Подробная статистика по времени и заданиям появится после подключения учётных записей и синхронизации.", color = Color.Gray, fontSize = 12.sp)
             }
         }
-        Text("Продолжительность занятия", color = Ink, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(10, 15, 20, 30).forEach { value ->
-                FilterChip(
-                    selected = plannedMinutes == value,
-                    onClick = { onMinutesChange(value) },
-                    label = { Text("$value мин") }
-                )
-            }
-        }
-        Button(
-            onClick = onStart,
-            modifier = Modifier.fillMaxWidth().height(58.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Accent)
-        ) {
-            Icon(Icons.Default.CameraAlt, null)
-            Spacer(Modifier.width(10.dp))
-            Text("Начать занятие", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        }
-        OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.History, null)
-            Spacer(Modifier.width(8.dp))
-            Text("История занятий")
-        }
-        Text(
-            "Прототип: видео сохраняется на устройстве. Отправка преподавателю будет подключена на следующем этапе.",
-            color = Color.Gray,
-            fontSize = 11.sp
-        )
     }
 }
 
