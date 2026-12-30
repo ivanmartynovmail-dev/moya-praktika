@@ -58,6 +58,13 @@ object MPSupabase {
         request("POST", "/functions/v1/create-student", JSONObject().put("display_name", name).put("notes", notes), token = s.accessToken).getJSONObject(0)
     }
 
+    suspend fun updateStudent(s: MPSession, studentId: String, name: String, notes: String, login: String, password: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("student_id", studentId).put("display_name", name).put("notes", notes)
+        if (login.isNotBlank()) body.put("login", login)
+        if (password.isNotBlank()) body.put("password", password)
+        request("POST", "/functions/v1/update-student", body, token = s.accessToken)
+    }
+
     suspend fun assignments(s: MPSession): List<MPAssignment> = withContext(Dispatchers.IO) {
         val query = if (s.role == "teacher")
             "/rest/v1/assignments?select=id,student_id,title,description,due_date,students(display_name)&teacher_id=eq.${s.userId}&is_active=eq.true&order=created_at.desc"
