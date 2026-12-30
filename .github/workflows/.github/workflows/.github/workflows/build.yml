@@ -31,6 +31,9 @@ jobs:
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Extract app archive
+        run: unzip -o app.zip -d .
+
       - name: Build APK
         run: gradle assembleDebug
 
