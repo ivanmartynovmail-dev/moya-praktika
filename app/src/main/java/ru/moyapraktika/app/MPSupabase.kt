@@ -34,7 +34,7 @@ object MPSupabase {
 
     suspend fun signIn(context: Context, email: String, password: String): MPSession = withContext(Dispatchers.IO) {
         val auth = request("POST", "/auth/v1/token?grant_type=password",
-            JSONObject().put("email", email.trim()).put("password", password), token = null)
+            JSONObject().put("email", email.trim()).put("password", password), token = null).getJSONObject(0)
         val uid = auth.getJSONObject("user").getString("id")
         val token = auth.getString("access_token")
         val profile = request("GET", "/rest/v1/profiles?id=eq.$uid&select=role,display_name", token = token)
@@ -51,7 +51,7 @@ object MPSupabase {
     }
 
     suspend fun createStudent(s: MPSession, name: String, notes: String): JSONObject = withContext(Dispatchers.IO) {
-        request("POST", "/functions/v1/create-student", JSONObject().put("display_name", name).put("notes", notes), token = s.accessToken)
+        request("POST", "/functions/v1/create-student", JSONObject().put("display_name", name).put("notes", notes), token = s.accessToken).getJSONObject(0)
     }
 
     suspend fun assignments(s: MPSession): List<MPAssignment> = withContext(Dispatchers.IO) {
