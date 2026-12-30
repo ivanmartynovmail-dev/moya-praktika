@@ -54,8 +54,15 @@ object MPSupabase {
         (0 until arr.length()).map { i -> arr.getJSONObject(i).let { MPStudent(it.getString("id"), it.getString("display_name"), it.optString("notes")) } }
     }
 
-    suspend fun createStudent(s: MPSession, name: String, notes: String): JSONObject = withContext(Dispatchers.IO) {
-        request("POST", "/functions/v1/create-student", JSONObject().put("display_name", name).put("notes", notes), token = s.accessToken).getJSONObject(0)
+    suspend fun createStudent(s: MPSession, name: String, notes: String, login: String = "", password: String = ""): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("display_name", name).put("notes", notes)
+        if (login.isNotBlank()) body.put("login", login)
+        if (password.isNotBlank()) body.put("password", password)
+        request("POST", "/functions/v1/create-student", body, token = s.accessToken).getJSONObject(0)
+    }
+
+    suspend fun deleteStudent(s: MPSession, studentId: String) = withContext(Dispatchers.IO) {
+        request("POST", "/functions/v1/delete-student", JSONObject().put("student_id", studentId), token = s.accessToken)
     }
 
     suspend fun updateStudent(s: MPSession, studentId: String, name: String, notes: String, login: String, password: String) = withContext(Dispatchers.IO) {
