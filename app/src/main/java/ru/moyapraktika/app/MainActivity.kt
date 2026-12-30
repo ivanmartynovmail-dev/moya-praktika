@@ -276,7 +276,7 @@ private fun TaskRow(title: String, time: String) {
 }
 
 @Composable
-private fun RecordingScreen(
+internal fun RecordingScreen(
     plannedMinutes: Int,
     onFinished: (String?) -> Unit,
     onBack: () -> Unit
@@ -460,7 +460,7 @@ private fun RecordingScreen(
 }
 
 @Composable
-private fun DoneScreen(path: String?, onHome: () -> Unit, onHistory: () -> Unit) {
+internal fun DoneScreen(path: String?, onHome: () -> Unit, onHistory: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -483,7 +483,7 @@ private fun DoneScreen(path: String?, onHome: () -> Unit, onHistory: () -> Unit)
 }
 
 @Composable
-private fun HistoryScreen(videoDirectory: File, onBack: () -> Unit) {
+internal fun HistoryScreen(videoDirectory: File, onBack: () -> Unit) {
     // Re-read the folder whenever the history screen is entered. Files remain available
     // after the app is closed and reopened because they are stored in internal app storage.
     val videos = remember { videoDirectory.listFiles()?.filter { it.isFile && it.extension.equals("mp4", true) }?.sortedByDescending { it.lastModified() } ?: emptyList() }
