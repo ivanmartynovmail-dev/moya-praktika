@@ -10,6 +10,7 @@ on:
       - 'supabase/functions/bootstrap-teacher/**'
       - 'supabase/functions/delete-student/**'
       - 'supabase/functions/update-student/**'
+      - 'supabase/functions/list-students/**'
       - '.github/workflows/deploy-supabase-function.yml'
 
 jobs:
@@ -31,4 +32,5 @@ jobs:
           supabase functions deploy create-student --project-ref frmgkchcqywywrexnhmo --yes
           supabase functions deploy update-student --project-ref frmgkchcqywywrexnhmo --yes
           supabase functions deploy delete-student --project-ref frmgkchcqywywrexnhmo --yes
+          supabase functions deploy list-students --project-ref frmgkchcqywywrexnhmo --yes
           supabase functions deploy bootstrap-teacher --project-ref frmgkchcqywywrexnhmo --yes

@@ -10,10 +10,13 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: cors });
 
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!serviceKey) return Response.json({ error: "Server is not configured" }, { status: 500, headers: cors });
+  const bootstrapUserId = Deno.env.get("SUPABASE_BOOTSTRAP_TEACHER_ID");
+  if (!url || !anonKey || !serviceKey || !bootstrapUserId) {
+    return Response.json({ error: "Server is not configured for teacher setup" }, { status: 500, headers: cors });
+  }
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return Response.json({ error: "Unauthorized" }, { status: 401, headers: cors });
@@ -22,8 +25,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return Response.json({ error: "Unauthorized" }, { status: 401, headers: cors });
 
-  // One-time bootstrap is restricted to the exact owner email and requires that user to authenticate first.
-  if ((user.email ?? "").toLowerCase() !== "ivanmartynovmail@gmail.com") {
+  if (user.id !== bootstrapUserId) {
     return Response.json({ error: "This account is not authorized for teacher setup" }, { status: 403, headers: cors });
   }
 

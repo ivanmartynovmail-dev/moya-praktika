@@ -1,5 +1,8 @@
 package ru.moyapraktika.app
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +23,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.io.File
 
 private val MPGreen = Color(0xFF347B62)
@@ -40,11 +44,13 @@ fun AppEntry() {
     var page by remember { mutableStateOf("Главная") }
     var students by remember { mutableStateOf(emptyList<MPStudent>()) }
     var assignments by remember { mutableStateOf(emptyList<MPAssignment>()) }
+    var videos by remember { mutableStateOf(emptyList<MPVideo>()) }
     var studentName by remember { mutableStateOf("") }
     var studentNotes by remember { mutableStateOf("") }
     var studentLogin by remember { mutableStateOf("") }
     var studentPassword by remember { mutableStateOf("") }
     var deletingStudent by remember { mutableStateOf<MPStudent?>(null) }
+    var deletingAssignment by remember { mutableStateOf<MPAssignment?>(null) }
     var addStudent by remember { mutableStateOf(false) }
     var credentialText by remember { mutableStateOf("") }
     var credentialLogin by remember { mutableStateOf("") }
@@ -54,10 +60,30 @@ fun AppEntry() {
     var editNotes by remember { mutableStateOf("") }
     var editLogin by remember { mutableStateOf("") }
     var editPassword by remember { mutableStateOf("") }
+    var issueNewPassword by remember { mutableStateOf(false) }
     var assignmentStudent by remember { mutableStateOf<MPStudent?>(null) }
+    var editingAssignment by remember { mutableStateOf<MPAssignment?>(null) }
     var assignmentTitle by remember { mutableStateOf("") }
     var assignmentDescription by remember { mutableStateOf("") }
     var videoPath by remember { mutableStateOf<String?>(null) }
+    var videoDurationSeconds by remember { mutableIntStateOf(0) }
+    var videoAssignmentId by remember { mutableStateOf<String?>(null) }
+    var videoUploading by remember { mutableStateOf(false) }
+    var videoUploadMessage by remember { mutableStateOf("") }
+
+    fun openVideo(video: MPVideo) {
+        val activeSession = session ?: return
+        scope.launch {
+            try {
+                val uri = Uri.parse(MPSupabase.signedVideoUrl(activeSession, video.storagePath))
+                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4"))
+            } catch (e: ActivityNotFoundException) {
+                error = "На устройстве нет приложения для просмотра видео."
+            } catch (e: Exception) {
+                error = e.message ?: "Не удалось открыть видео."
+            }
+        }
+    }
 
     fun refresh() {
         val s = session ?: return
@@ -66,12 +92,38 @@ fun AppEntry() {
             try {
                 if (s.role == "teacher") students = MPSupabase.students(s)
                 assignments = MPSupabase.assignments(s)
+                videos = MPSupabase.videos(s)
             } catch (e: Exception) { error = e.message ?: "Не удалось загрузить данные" }
             busy = false
         }
     }
 
     LaunchedEffect(session, page) { if (session != null && page != "Запись" && page != "Видео") refresh() }
+    LaunchedEffect(session?.userId, session?.expiresAtEpochSeconds) {
+        val activeSession = session ?: return@LaunchedEffect
+        if (activeSession.refreshToken.isNullOrBlank()) {
+            val secondsUntilExpiry = (activeSession.expiresAtEpochSeconds - System.currentTimeMillis() / 1000).coerceAtLeast(0)
+            if (secondsUntilExpiry > 0) delay(secondsUntilExpiry * 1000)
+            if (session?.userId == activeSession.userId) {
+                MPSupabase.clearSession(context)
+                session = null
+                error = "Сессия истекла. Войдите снова."
+            }
+            return@LaunchedEffect
+        }
+        while (session?.userId == activeSession.userId) {
+            val secondsUntilRefresh = (activeSession.expiresAtEpochSeconds - System.currentTimeMillis() / 1000 - 60).coerceAtLeast(0)
+            if (secondsUntilRefresh > 0) delay(secondsUntilRefresh * 1000)
+            try {
+                session = MPSupabase.refreshSession(context, activeSession)
+                error = ""
+                break
+            } catch (e: Exception) {
+                error = e.message ?: "Не удалось обновить сессию. Проверьте подключение."
+                delay(30_000)
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = MPGreen, secondary = MPInk, background = MPPaper, surface = Color.White)) {
         Surface(Modifier.fillMaxSize(), color = MPPaper) {
@@ -103,11 +155,53 @@ fun AppEntry() {
                     Text("Доступ выдаёт преподаватель. Если вы ученик, используйте полученные логин и пароль.", color = MPMuted, fontSize = 12.sp)
                 }
             } else if (page == "Запись") {
-                RecordingScreen(plannedMinutes = 20, onFinished = { videoPath = it; page = "Видео" }, onBack = { page = "Главная" })
+                RecordingScreen(
+                    plannedMinutes = 20,
+                    onFinished = { path, duration ->
+                        videoPath = path
+                        videoDurationSeconds = duration
+                        videoUploadMessage = ""
+                        page = "Видео"
+                    },
+                    onBack = { page = "Главная"; videoAssignmentId = null }
+                )
             } else if (page == "Видео") {
-                DoneScreen(path = videoPath, onHome = { page = "Главная" }, onHistory = { page = "История" })
+                DoneScreen(
+                    path = videoPath,
+                    onHome = { page = "Главная"; videoAssignmentId = null },
+                    onHistory = { page = "История" },
+                    onUpload = {
+                        val activeSession = session
+                        val path = videoPath
+                        if (activeSession != null && path != null) {
+                            scope.launch {
+                                videoUploading = true
+                                videoUploadMessage = ""
+                                try {
+                                    MPSupabase.uploadVideo(activeSession, File(path), videoAssignmentId, videoDurationSeconds)
+                                    videoUploadMessage = "Видео отправлено преподавателю."
+                                    refresh()
+                                } catch (e: Exception) {
+                                    videoUploadMessage = e.message ?: "Не удалось отправить видео."
+                                }
+                                videoUploading = false
+                            }
+                        }
+                    },
+                    uploading = videoUploading,
+                    uploadMessage = videoUploadMessage
+                )
             } else if (page == "История") {
-                HistoryScreen(videoDirectory = File(context.filesDir, "practice_videos"), onBack = { page = "Главная" })
+                VideosListScreen(
+                    videos = videos,
+                    isTeacher = false,
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    loading = busy,
+                    errorMessage = error,
+                    onBack = { page = "Главная" },
+                    onOpen = { video -> openVideo(video) },
+                    onComment = { _, _, _ -> }
+                )
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -152,8 +246,9 @@ fun AppEntry() {
                                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                                             Text(st.displayName, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                                             if (st.notes.isNotBlank()) Text(st.notes, color = MPMuted, fontSize = 12.sp)
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                TextButton(onClick = { editingStudent = st; editName = st.displayName; editNotes = st.notes; editLogin = ""; editPassword = "" }) { Text("Изменить", color = MPGreen) }
+                                            if (!st.login.isNullOrBlank()) Text("Логин: ${st.login}", color = MPMuted, fontSize = 12.sp)
+                                            Column {
+                                                TextButton(onClick = { editingStudent = st; editName = st.displayName; editNotes = st.notes; editLogin = ""; editPassword = ""; issueNewPassword = false }) { Text("Изменить", color = MPGreen) }
                                                 TextButton(onClick = { assignmentStudent = st }) { Text("Назначить задание", color = MPGreen) }
                                                 TextButton(onClick = { deletingStudent = st }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                                             }
@@ -163,25 +258,77 @@ fun AppEntry() {
                                 if (students.isEmpty() && !busy) Text("Пока учеников нет. Добавьте первого ученика.", color = MPMuted)
                             }
                             "Задания" -> {
-                                Text("Домашние задания", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                                students.forEach { st ->
-                                    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(st.displayName, Modifier.weight(1f), color = MPInk, fontWeight = FontWeight.SemiBold)
-                                            TextButton(onClick = { assignmentStudent = st }) { Text("Добавить +") }
+                                if (session!!.role == "teacher") {
+                                    Text("Домашние задания", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                    students.forEach { st ->
+                                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(st.displayName, Modifier.weight(1f), color = MPInk, fontWeight = FontWeight.SemiBold)
+                                                TextButton(onClick = { assignmentStudent = st }) { Text("Добавить +") }
+                                            }
                                         }
                                     }
+                                    Text("Назначенные задания", color = MPInk, fontWeight = FontWeight.Bold)
+                                    assignments.forEach { assignment ->
+                                        AssignmentCard(
+                                            assignment,
+                                            true,
+                                            onEdit = {
+                                                editingAssignment = assignment
+                                                assignmentStudent = students.firstOrNull { it.id == assignment.studentId }
+                                                assignmentTitle = assignment.title
+                                                assignmentDescription = assignment.description
+                                            },
+                                            onDelete = { deletingAssignment = assignment }
+                                        )
+                                    }
+                                } else {
+                                    Text("Мои задания", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                    if (assignments.isEmpty() && !busy) Text("Пока нет назначенных заданий.", color = MPMuted)
+                                    assignments.forEach { assignment ->
+                                        AssignmentCard(
+                                            assignment,
+                                            showStudent = false,
+                                            onCompleted = { item ->
+                                                scope.launch {
+                                                    busy = true
+                                                    error = ""
+                                                    try {
+                                                        MPSupabase.completeAssignment(session!!, item.id, item.studentId, !item.completed)
+                                                        refresh()
+                                                    } catch (e: Exception) { error = e.message ?: "Не удалось обновить задание" }
+                                                    busy = false
+                                                }
+                                            },
+                                            onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
+                                        )
+                                    }
                                 }
-                                Text("Назначенные задания", color = MPInk, fontWeight = FontWeight.Bold)
-                                assignments.forEach { AssignmentCard(it, true) }
                             }
+                            "Видеоотчёты" -> VideosListScreen(
+                                videos = videos,
+                                isTeacher = true,
+                                loading = busy,
+                                errorMessage = error,
+                                onBack = { page = "Главная" },
+                                onOpen = { video -> openVideo(video) },
+                                onComment = { video, text, onSuccess ->
+                                    scope.launch {
+                                        busy = true
+                                        error = ""
+                                        try { MPSupabase.addVideoComment(session!!, video.id, text); onSuccess(); refresh() }
+                                        catch (e: Exception) { error = e.message ?: "Не удалось отправить комментарий" }
+                                        busy = false
+                                    }
+                                }
+                            )
                             else -> Text("Выберите раздел", color = MPInk)
                         }
                         if (busy) CircularProgressIndicator(color = MPGreen, modifier = Modifier.align(Alignment.CenterHorizontally))
                     }
                     NavigationBar(containerColor = Color.White) {
-                        val tabs = if (session!!.role == "teacher") listOf("Главная", "Ученики", "Задания") else listOf("Главная", "Задания", "История")
-                        val icons = listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment)
+                        val tabs = if (session!!.role == "teacher") listOf("Главная", "Ученики", "Задания", "Видеоотчёты") else listOf("Главная", "Задания", "История")
+                        val icons = if (session!!.role == "teacher") listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment, Icons.Default.Videocam) else listOf(Icons.Default.Home, Icons.Default.Assignment, Icons.Default.History)
                         tabs.forEachIndexed { i, tab ->
                             NavigationBarItem(selected = page == tab, onClick = { page = tab }, icon = { Icon(icons[i], null) }, label = { Text(tab, fontSize = 10.sp) })
                         }
@@ -194,11 +341,12 @@ fun AppEntry() {
     if (addStudent && session?.role == "teacher") {
         AlertDialog(onDismissRequest = { addStudent = false }, title = { Text("Новый ученик") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = studentName, onValueChange = { studentName = it }, label = { Text("Имя и фамилия") }, singleLine = true)
                     OutlinedTextField(value = studentNotes, onValueChange = { studentNotes = it }, label = { Text("Примечание (необязательно)") })
-                    OutlinedTextField(value = studentLogin, onValueChange = { studentLogin = it }, label = { Text("Логин ученика (необязательно)") }, singleLine = true, placeholder = { Text("Оставьте пустым — создадим автоматически") })
-                    OutlinedTextField(value = studentPassword, onValueChange = { studentPassword = it }, label = { Text("Пароль ученика (необязательно)") }, singleLine = true, placeholder = { Text("Придумайте свой, от 8 символов") })
+                    OutlinedTextField(value = studentLogin, onValueChange = { studentLogin = it.take(254) }, label = { Text("Логин ученика — email (необязательно)") }, singleLine = true, placeholder = { Text("Оставьте пустым — создадим автоматически") })
+                    OutlinedTextField(value = studentPassword, onValueChange = { studentPassword = it.take(72) }, label = { Text("Пароль ученика (необязательно)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), placeholder = { Text("Придумайте свой, от 8 символов") })
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
@@ -220,7 +368,7 @@ fun AppEntry() {
     }
 
     if (credentialText.isNotBlank()) {
-        AlertDialog(onDismissRequest = { credentialText = ""; credentialLogin = ""; credentialPassword = "" }, title = { Text("Аккаунт создан") },
+        AlertDialog(onDismissRequest = { credentialText = ""; credentialLogin = ""; credentialPassword = "" }, title = { Text("Данные для входа") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(credentialText)
@@ -230,7 +378,7 @@ fun AppEntry() {
                     OutlinedTextField(value = credentialPassword, onValueChange = {}, readOnly = true, label = { Text("Пароль") }, singleLine = true, trailingIcon = {
                         IconButton(onClick = { clipboard.setText(AnnotatedString(credentialPassword)) }) { Icon(Icons.Default.ContentCopy, "Скопировать пароль") }
                     })
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString("Логин: " + credentialLogin + "\\nПароль: " + credentialPassword)) }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString("Логин: " + credentialLogin + "\nПароль: " + credentialPassword)) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Скопировать всё")
                     }
                     Text("Сохраните данные и передайте ученику или родителю.", color = MPMuted, fontSize = 12.sp)
@@ -243,11 +391,15 @@ fun AppEntry() {
     if (editingStudent != null && session?.role == "teacher") {
         AlertDialog(onDismissRequest = { editingStudent = null }, title = { Text("Данные ученика") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Имя и фамилия") }, singleLine = true)
                     OutlinedTextField(value = editNotes, onValueChange = { editNotes = it }, label = { Text("Примечание") })
-                    OutlinedTextField(value = editLogin, onValueChange = { editLogin = it }, label = { Text("Новый логин (необязательно)") }, singleLine = true, placeholder = { Text("Оставьте пустым без изменений") })
-                    OutlinedTextField(value = editPassword, onValueChange = { editPassword = it }, label = { Text("Новый пароль (необязательно)") }, singleLine = true, placeholder = { Text("От 8 символов") })
+                    OutlinedTextField(value = editLogin, onValueChange = { editLogin = it.take(254) }, label = { Text("Новый логин — email (необязательно)") }, singleLine = true, placeholder = { Text("Оставьте пустым без изменений") })
+                    OutlinedTextField(value = editPassword, onValueChange = { editPassword = it.take(72) }, label = { Text("Новый пароль (необязательно)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), placeholder = { Text("От 8 символов") })
+                    TextButton(onClick = { issueNewPassword = true }, enabled = !issueNewPassword) {
+                        Text(if (issueNewPassword) "Будет выдан новый пароль" else "Выдать новый пароль")
+                    }
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
@@ -255,7 +407,15 @@ fun AppEntry() {
                     scope.launch {
                         busy = true; error = ""
                         try {
-                            MPSupabase.updateStudent(session!!, editingStudent!!.id, editName.trim(), editNotes.trim(), editLogin.trim(), editPassword)
+                            val result = MPSupabase.updateStudent(
+                                session!!, editingStudent!!.id, editName.trim(), editNotes.trim(),
+                                editLogin.trim(), editPassword, issueNewPassword
+                            )
+                            if (issueNewPassword || editPassword.isNotBlank() || editLogin.isNotBlank()) {
+                                credentialText = "Данные для входа: ${editingStudent!!.displayName}"
+                                credentialLogin = result.optString("login")
+                                credentialPassword = result.optString("password").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                            }
                             editingStudent = null
                             refresh()
                         } catch (e: Exception) { error = e.message ?: "Не удалось изменить ученика" }
@@ -268,7 +428,12 @@ fun AppEntry() {
 
     if (deletingStudent != null && session?.role == "teacher") {
         AlertDialog(onDismissRequest = { deletingStudent = null }, title = { Text("Удалить ученика?") },
-            text = { Text("Будет удалён аккаунт " + deletingStudent!!.displayName + ", его задания и связанные записи. Это действие нельзя отменить.") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Будет удалён аккаунт " + deletingStudent!!.displayName + ", его задания и связанные записи. Это действие нельзя отменить.")
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                }
+            },
             confirmButton = { TextButton(enabled = !busy, onClick = {
                 scope.launch {
                     busy = true; error = ""
@@ -280,13 +445,42 @@ fun AppEntry() {
             dismissButton = { TextButton(onClick = { deletingStudent = null }) { Text("Отмена") } })
     }
 
+    if (deletingAssignment != null && session?.role == "teacher") {
+        AlertDialog(
+            onDismissRequest = { deletingAssignment = null },
+            title = { Text("Удалить задание?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Задание «${deletingAssignment!!.title}» будет удалено. Связанные видео сохранятся.")
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    scope.launch {
+                        busy = true
+                        error = ""
+                        try {
+                            MPSupabase.deleteAssignment(session!!, deletingAssignment!!.id)
+                            deletingAssignment = null
+                            refresh()
+                        } catch (e: Exception) { error = e.message ?: "Не удалось удалить задание" }
+                        busy = false
+                    }
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deletingAssignment = null }) { Text("Отмена") } }
+        )
+    }
+
     if (assignmentStudent != null && session != null) {
-        AlertDialog(onDismissRequest = { assignmentStudent = null }, title = { Text("Новое задание") },
+        AlertDialog(onDismissRequest = { assignmentStudent = null; editingAssignment = null }, title = { Text(if (editingAssignment == null) "Новое задание" else "Изменить задание") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Ученик: ${assignmentStudent!!.displayName}", color = MPMuted)
                     OutlinedTextField(value = assignmentTitle, onValueChange = { assignmentTitle = it }, label = { Text("Название задания") }, singleLine = true)
                     OutlinedTextField(value = assignmentDescription, onValueChange = { assignmentDescription = it }, label = { Text("Что нужно сделать") }, minLines = 2)
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
@@ -294,25 +488,110 @@ fun AppEntry() {
                     scope.launch {
                         busy = true; error = ""
                         try {
-                            MPSupabase.createAssignment(session!!, assignmentStudent!!.id, assignmentTitle.trim(), assignmentDescription.trim(), null)
-                            assignmentTitle = ""; assignmentDescription = ""; assignmentStudent = null; refresh()
+                            val activeEdit = editingAssignment
+                            if (activeEdit == null) {
+                                MPSupabase.createAssignment(session!!, assignmentStudent!!.id, assignmentTitle.trim(), assignmentDescription.trim(), null)
+                            } else {
+                                MPSupabase.updateAssignment(session!!, activeEdit.id, assignmentTitle.trim(), assignmentDescription.trim())
+                            }
+                            assignmentTitle = ""; assignmentDescription = ""; assignmentStudent = null; editingAssignment = null; refresh()
                         } catch (e: Exception) { error = e.message ?: "Не удалось сохранить задание" }
                         busy = false
                     }
                 }) { Text("Назначить") }
             },
-            dismissButton = { TextButton(onClick = { assignmentStudent = null }) { Text("Отмена") } })
+            dismissButton = { TextButton(onClick = { assignmentStudent = null; editingAssignment = null }) { Text("Отмена") } })
     }
 }
 
 @Composable
-private fun AssignmentCard(item: MPAssignment, showStudent: Boolean) {
+private fun AssignmentCard(
+    item: MPAssignment,
+    showStudent: Boolean,
+    onCompleted: ((MPAssignment) -> Unit)? = null,
+    onRecord: ((MPAssignment) -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null
+) {
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(item.title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             if (showStudent && item.studentName.isNotBlank()) Text(item.studentName, color = MPGreen, fontSize = 12.sp)
             if (item.description.isNotBlank()) Text(item.description, color = MPMuted, fontSize = 13.sp)
             if (item.dueDate != null) Text("Срок: ${item.dueDate}", color = MPMuted, fontSize = 11.sp)
+            if (onCompleted != null) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = item.completed, onCheckedChange = { onCompleted(item) })
+                        Text(if (item.completed) "Выполнено" else "Отметить выполнение", Modifier.weight(1f), color = MPMuted, fontSize = 12.sp)
+                    }
+                    onRecord?.let { TextButton(onClick = { it(item) }, modifier = Modifier.align(Alignment.End)) { Text("Записать видео") } }
+                }
+            } else if (item.completed) {
+                Text("Выполнено учеником", color = MPGreen, fontSize = 12.sp)
+            }
+            if (onEdit != null || onDelete != null) {
+                Column {
+                    onEdit?.let { TextButton(onClick = it) { Text("Изменить") } }
+                    onDelete?.let { TextButton(onClick = it) { Text("Удалить", color = MaterialTheme.colorScheme.error) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideosListScreen(
+    videos: List<MPVideo>,
+    isTeacher: Boolean,
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+    errorMessage: String = "",
+    onBack: () -> Unit,
+    onOpen: (MPVideo) -> Unit,
+    onComment: (MPVideo, String, () -> Unit) -> Unit
+) {
+    Column(modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onBack) { Text("← Назад", color = MPGreen) }
+        Text(if (isTeacher) "Видеоотчёты учеников" else "Мои видеоотчёты", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        if (loading) CircularProgressIndicator(color = MPGreen, modifier = Modifier.align(Alignment.CenterHorizontally))
+        if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error)
+        if (videos.isEmpty()) Text("Загруженных видео пока нет.", color = MPMuted)
+        videos.forEach { video ->
+            var comment by remember(video.id) { mutableStateOf("") }
+            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (video.studentName.isNotBlank()) Text(video.studentName, color = MPGreen, fontWeight = FontWeight.Bold)
+                    Text(video.createdAt, color = MPMuted, fontSize = 11.sp)
+                    if (video.durationSeconds > 0) {
+                        Text(
+                            "Длительность: ${video.durationSeconds / 60} мин ${video.durationSeconds % 60} сек",
+                            color = MPMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Button(onClick = { onOpen(video) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Смотреть видео")
+                    }
+                    video.comments.forEach { item ->
+                        Text("Комментарий преподавателя: ${item.body}", color = MPInk, fontSize = 13.sp)
+                    }
+                    if (isTeacher) {
+                        OutlinedTextField(
+                            value = comment,
+                            onValueChange = { comment = it },
+                            label = { Text("Комментарий ученику") },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+                        TextButton(enabled = comment.isNotBlank(), onClick = { onComment(video, comment) { comment = "" } }) {
+                            Text("Отправить комментарий")
+                        }
+                    }
+                }
+            }
         }
     }
 }
