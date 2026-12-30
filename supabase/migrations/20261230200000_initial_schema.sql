@@ -117,9 +117,9 @@ drop policy if exists "profiles_insert_self" on public.profiles;
 create policy "profiles_insert_self" on public.profiles
 for insert to authenticated with check (id = auth.uid() and role = 'student');
 
-drop policy if exists "profiles_update_self" on public.profiles;
-create policy "profiles_update_self" on public.profiles
-for update to authenticated using (id = auth.uid()) with check (id = auth.uid() and role = (select p.role from public.profiles p where p.id = auth.uid()));
+-- Profile updates are intentionally disabled in the initial migration.
+-- This prevents users from changing their own role. A safe profile-edit
+-- function/trigger will be added with the account-management flow.
 
 drop policy if exists "students_teacher_or_linked_student" on public.students;
 create policy "students_teacher_or_linked_student" on public.students
