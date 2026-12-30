@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -28,6 +30,7 @@ private val MPMuted = Color(0xFF78857F)
 @Composable
 fun AppEntry() {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf(MPSupabase.savedSession(context)) }
     var email by remember { mutableStateOf("") }
@@ -41,6 +44,13 @@ fun AppEntry() {
     var studentNotes by remember { mutableStateOf("") }
     var addStudent by remember { mutableStateOf(false) }
     var credentialText by remember { mutableStateOf("") }
+    var credentialLogin by remember { mutableStateOf("") }
+    var credentialPassword by remember { mutableStateOf("") }
+    var editingStudent by remember { mutableStateOf<MPStudent?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editNotes by remember { mutableStateOf("") }
+    var editLogin by remember { mutableStateOf("") }
+    var editPassword by remember { mutableStateOf("") }
     var assignmentStudent by remember { mutableStateOf<MPStudent?>(null) }
     var assignmentTitle by remember { mutableStateOf("") }
     var assignmentDescription by remember { mutableStateOf("") }
@@ -139,7 +149,10 @@ fun AppEntry() {
                                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                                             Text(st.displayName, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                                             if (st.notes.isNotBlank()) Text(st.notes, color = MPMuted, fontSize = 12.sp)
-                                            TextButton(onClick = { assignmentStudent = st }) { Text("Назначить задание", color = MPGreen) }
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                TextButton(onClick = { editingStudent = st; editName = st.displayName; editNotes = st.notes; editLogin = ""; editPassword = "" }) { Text("Изменить", color = MPGreen) }
+                                                TextButton(onClick = { assignmentStudent = st }) { Text("Назначить задание", color = MPGreen) }
+                                            }
                                         }
                                     }
                                 }
@@ -202,6 +215,33 @@ fun AppEntry() {
         AlertDialog(onDismissRequest = { credentialText = "" }, title = { Text("Аккаунт создан") },
             text = { Text(credentialText) },
             confirmButton = { TextButton(onClick = { credentialText = "" }) { Text("Готово") } })
+    }
+
+
+    if (editingStudent != null && session?.role == "teacher") {
+        AlertDialog(onDismissRequest = { editingStudent = null }, title = { Text("Данные ученика") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Имя и фамилия") }, singleLine = true)
+                    OutlinedTextField(value = editNotes, onValueChange = { editNotes = it }, label = { Text("Примечание") })
+                    OutlinedTextField(value = editLogin, onValueChange = { editLogin = it }, label = { Text("Новый логин (необязательно)") }, singleLine = true, placeholder = { Text("Оставьте пустым без изменений") })
+                    OutlinedTextField(value = editPassword, onValueChange = { editPassword = it }, label = { Text("Новый пароль (необязательно)") }, singleLine = true, placeholder = { Text("От 8 символов") })
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = editName.trim().length >= 2 && editPassword.length != 1 && (editPassword.isBlank() || editPassword.length >= 8) && !busy, onClick = {
+                    scope.launch {
+                        busy = true; error = ""
+                        try {
+                            MPSupabase.updateStudent(session!!, editingStudent!!.id, editName.trim(), editNotes.trim(), editLogin.trim(), editPassword)
+                            editingStudent = null
+                            refresh()
+                        } catch (e: Exception) { error = e.message ?: "Не удалось изменить ученика" }
+                        busy = false
+                    }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { editingStudent = null }) { Text("Отмена") } })
     }
 
     if (assignmentStudent != null && session != null) {
