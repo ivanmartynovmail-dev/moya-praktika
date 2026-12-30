@@ -54,7 +54,7 @@ private val Paper = Color(0xFFF5F3EE)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MoyaPraktikaApp() }
+        setContent { ModernMoyaApp() }
     }
 }
 
