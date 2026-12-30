@@ -2,6 +2,12 @@ name: Unpack Android source
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - v0.2-development
+    paths:
+      - '.github/workflows/unpack-source.yml'
+      - 'app.zip'
 
 permissions:
   contents: write
