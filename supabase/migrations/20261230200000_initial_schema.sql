@@ -112,8 +112,10 @@ for select to authenticated using (
 );
 
 drop policy if exists "profiles_insert_self" on public.profiles;
+-- Public self-registration may create student profiles only.
+-- Teacher accounts must be provisioned by the project owner through a trusted admin process.
 create policy "profiles_insert_self" on public.profiles
-for insert to authenticated with check (id = auth.uid());
+for insert to authenticated with check (id = auth.uid() and role = 'student');
 
 drop policy if exists "profiles_update_self" on public.profiles;
 create policy "profiles_update_self" on public.profiles
