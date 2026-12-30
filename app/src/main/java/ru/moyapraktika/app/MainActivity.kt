@@ -61,6 +61,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MoyaPraktikaApp() {
     val context = LocalContext.current
+    var cloudStatus by remember { mutableStateOf("Проверяем облако…") }
+    LaunchedEffect(Unit) {
+        cloudStatus = if (SupabaseConfig.checkConnection().isSuccess) {
+            "Облако подключено"
+        } else {
+            "Нет связи с облаком"
+        }
+    }
     val videoDirectory = remember { File(context.filesDir, "practice_videos") }
     var page by remember { mutableStateOf(AppPage.HOME) }
     var selectedDate by remember { mutableStateOf(java.time.LocalDate.now()) }
@@ -78,6 +86,7 @@ private fun MoyaPraktikaApp() {
         Surface(Modifier.fillMaxSize(), color = Paper) {
             when (page) {
                 AppPage.HOME -> HomeScreen(
+                    cloudStatus = cloudStatus,
                     plannedMinutes = plannedMinutes,
                     onMinutesChange = { plannedMinutes = it },
                     onStart = { page = AppPage.RECORD },
@@ -114,6 +123,7 @@ private enum class AppPage { HOME, CALENDAR, STATS, RECORD, DONE, HISTORY }
 
 @Composable
 private fun HomeScreen(
+    cloudStatus: String,
     plannedMinutes: Int, onMinutesChange: (Int) -> Unit, onStart: () -> Unit,
     onHistory: () -> Unit, onCalendar: () -> Unit, onStats: () -> Unit,
     onSelectDate: (java.time.LocalDate) -> Unit
@@ -125,6 +135,7 @@ private fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("МОЯ ПРАКТИКА", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
                     Text("Твой музыкальный дневник", color = Color(0xFF78838B), fontSize = 13.sp)
+                    Text("● $cloudStatus", color = if (cloudStatus == "Облако подключено") Accent else Color(0xFF89939A), fontSize = 11.sp)
                 }
                 Surface(shape = RoundedCornerShape(15.dp), color = Color(0xFFE2EEE8), modifier = Modifier.size(46.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(27.dp)) }
