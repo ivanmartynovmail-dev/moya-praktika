@@ -207,7 +207,9 @@ fun AppEntry() {
                         busy = true; error = ""
                         try {
                             val result = MPSupabase.createStudent(session!!, studentName.trim(), studentNotes.trim(), studentLogin.trim(), studentPassword)
-                            credentialText = "Ученик: ${result.getJSONObject("student").optString("display_name")}\nЛогин: ${result.getString("login")}\nВременный пароль: ${result.getString("password")}\n\nПередайте эти данные ученику или родителю. Сохраните их сейчас."
+                            credentialLogin = result.getString("login")
+                            credentialPassword = result.getString("password")
+                            credentialText = "Ученик: " + result.getJSONObject("student").optString("display_name")
                             studentName = ""; studentNotes = ""; studentLogin = ""; studentPassword = ""; addStudent = false; refresh()
                         } catch (e: Exception) { error = e.message ?: "Не удалось создать ученика" }
                         busy = false
@@ -218,9 +220,23 @@ fun AppEntry() {
     }
 
     if (credentialText.isNotBlank()) {
-        AlertDialog(onDismissRequest = { credentialText = "" }, title = { Text("Аккаунт создан") },
-            text = { Text(credentialText) },
-            confirmButton = { TextButton(onClick = { credentialText = "" }) { Text("Готово") } })
+        AlertDialog(onDismissRequest = { credentialText = ""; credentialLogin = ""; credentialPassword = "" }, title = { Text("Аккаунт создан") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(credentialText)
+                    OutlinedTextField(value = credentialLogin, onValueChange = {}, readOnly = true, label = { Text("Логин") }, singleLine = true, trailingIcon = {
+                        IconButton(onClick = { clipboard.setText(AnnotatedString(credentialLogin)) }) { Icon(Icons.Default.ContentCopy, "Скопировать логин") }
+                    })
+                    OutlinedTextField(value = credentialPassword, onValueChange = {}, readOnly = true, label = { Text("Пароль") }, singleLine = true, trailingIcon = {
+                        IconButton(onClick = { clipboard.setText(AnnotatedString(credentialPassword)) }) { Icon(Icons.Default.ContentCopy, "Скопировать пароль") }
+                    })
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString("Логин: " + credentialLogin + "\\nПароль: " + credentialPassword)) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Скопировать всё")
+                    }
+                    Text("Сохраните данные и передайте ученику или родителю.", color = MPMuted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { credentialText = ""; credentialLogin = ""; credentialPassword = "" }) { Text("Готово") } })
     }
 
 
