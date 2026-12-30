@@ -37,7 +37,11 @@ object MPSupabase {
             JSONObject().put("email", email.trim()).put("password", password), token = null).getJSONObject(0)
         val uid = auth.getJSONObject("user").getString("id")
         val token = auth.getString("access_token")
-        val profile = request("GET", "/rest/v1/profiles?id=eq.$uid&select=role,display_name", token = token)
+        var profile = request("GET", "/rest/v1/profiles?id=eq.$uid&select=role,display_name", token = token)
+        if (profile.length() == 0 && email.trim().equals("Ivanmartynovmail@gmail.com", ignoreCase = true)) {
+            request("POST", "/functions/v1/bootstrap-teacher", JSONObject(), token = token)
+            profile = request("GET", "/rest/v1/profiles?id=eq.$uid&select=role,display_name", token = token)
+        }
         if (profile.length() == 0) error("Для аккаунта не создан профиль. Обратитесь к преподавателю.")
         val p = profile.getJSONObject(0)
         val session = MPSession(token, uid, email.trim(), p.getString("role"), p.optString("display_name"))
