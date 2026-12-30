@@ -23,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
@@ -183,7 +185,7 @@ private fun HomeScreen(
         }
         NavigationBar(containerColor = Color.White, tonalElevation = 4.dp) {
             NavigationBarItem(selected = true, onClick = {}, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Главная") })
-            NavigationBarItem(selected = false, onClick = onCalendar, icon = { Icon(Icons.Default.DateRange, null) }, label = { Text("Календарь") })
+            NavigationBarItem(selected = false, onClick = onCalendar, icon = { Icon(Icons.Default.CalendarToday, null) }, label = { Text("Календарь") })
             NavigationBarItem(selected = false, onClick = onStats, icon = { Icon(Icons.Default.BarChart, null) }, label = { Text("Прогресс") })
             NavigationBarItem(selected = false, onClick = onHistory, icon = { Icon(Icons.Default.History, null) }, label = { Text("История") })
         }
