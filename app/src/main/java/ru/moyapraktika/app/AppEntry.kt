@@ -42,6 +42,9 @@ fun AppEntry() {
     var assignments by remember { mutableStateOf(emptyList<MPAssignment>()) }
     var studentName by remember { mutableStateOf("") }
     var studentNotes by remember { mutableStateOf("") }
+    var studentLogin by remember { mutableStateOf("") }
+    var studentPassword by remember { mutableStateOf("") }
+    var deletingStudent by remember { mutableStateOf<MPStudent?>(null) }
     var addStudent by remember { mutableStateOf(false) }
     var credentialText by remember { mutableStateOf("") }
     var credentialLogin by remember { mutableStateOf("") }
@@ -152,6 +155,7 @@ fun AppEntry() {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 TextButton(onClick = { editingStudent = st; editName = st.displayName; editNotes = st.notes; editLogin = ""; editPassword = "" }) { Text("Изменить", color = MPGreen) }
                                                 TextButton(onClick = { assignmentStudent = st }) { Text("Назначить задание", color = MPGreen) }
+                                                TextButton(onClick = { deletingStudent = st }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                                             }
                                         }
                                     }
@@ -193,16 +197,18 @@ fun AppEntry() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = studentName, onValueChange = { studentName = it }, label = { Text("Имя и фамилия") }, singleLine = true)
                     OutlinedTextField(value = studentNotes, onValueChange = { studentNotes = it }, label = { Text("Примечание (необязательно)") })
+                    OutlinedTextField(value = studentLogin, onValueChange = { studentLogin = it }, label = { Text("Логин ученика (необязательно)") }, singleLine = true, placeholder = { Text("Оставьте пустым — создадим автоматически") })
+                    OutlinedTextField(value = studentPassword, onValueChange = { studentPassword = it }, label = { Text("Пароль ученика (необязательно)") }, singleLine = true, placeholder = { Text("Придумайте свой, от 8 символов") })
                 }
             },
             confirmButton = {
-                TextButton(enabled = studentName.trim().length >= 2 && !busy, onClick = {
+                TextButton(enabled = studentName.trim().length >= 2 && (studentPassword.isBlank() || studentPassword.length >= 8) && !busy, onClick = {
                     scope.launch {
                         busy = true; error = ""
                         try {
-                            val result = MPSupabase.createStudent(session!!, studentName.trim(), studentNotes.trim())
+                            val result = MPSupabase.createStudent(session!!, studentName.trim(), studentNotes.trim(), studentLogin.trim(), studentPassword)
                             credentialText = "Ученик: ${result.getJSONObject("student").optString("display_name")}\nЛогин: ${result.getString("login")}\nВременный пароль: ${result.getString("password")}\n\nПередайте эти данные ученику или родителю. Сохраните их сейчас."
-                            studentName = ""; studentNotes = ""; addStudent = false; refresh()
+                            studentName = ""; studentNotes = ""; studentLogin = ""; studentPassword = ""; addStudent = false; refresh()
                         } catch (e: Exception) { error = e.message ?: "Не удалось создать ученика" }
                         busy = false
                     }
@@ -242,6 +248,20 @@ fun AppEntry() {
                 }) { Text("Сохранить") }
             },
             dismissButton = { TextButton(onClick = { editingStudent = null }) { Text("Отмена") } })
+    }
+
+    if (deletingStudent != null && session?.role == "teacher") {
+        AlertDialog(onDismissRequest = { deletingStudent = null }, title = { Text("Удалить ученика?") },
+            text = { Text("Будет удалён аккаунт " + deletingStudent!!.displayName + ", его задания и связанные записи. Это действие нельзя отменить.") },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                scope.launch {
+                    busy = true; error = ""
+                    try { MPSupabase.deleteStudent(session!!, deletingStudent!!.id); deletingStudent = null; refresh() }
+                    catch (e: Exception) { error = e.message ?: "Не удалось удалить ученика" }
+                    busy = false
+                }
+            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deletingStudent = null }) { Text("Отмена") } })
     }
 
     if (assignmentStudent != null && session != null) {
