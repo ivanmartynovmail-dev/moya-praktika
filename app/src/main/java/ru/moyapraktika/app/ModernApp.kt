@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import java.io.File
 
 private val Green = Color(0xFF347B62)
 private val Ink = Color(0xFF20352F)
@@ -25,7 +27,9 @@ private val Muted = Color(0xFF78857F)
 
 @Composable
 fun ModernMoyaApp() {
+    val context = LocalContext.current
     var role by remember { mutableStateOf("") }
+    var lastVideoPath by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf("Главная") }
     var name by remember { mutableStateOf("") }
     var students by remember { mutableStateOf(listOf("Алина Петрова", "Михаил Соколов", "София Иванова")) }
@@ -34,7 +38,27 @@ fun ModernMoyaApp() {
     LaunchedEffect(Unit) { cloud = if (SupabaseConfig.checkConnection().isSuccess) "Облако подключено" else "Нет связи с облаком" }
     MaterialTheme(colorScheme = lightColorScheme(primary = Green, secondary = Ink, background = Paper, surface = Color.White)) {
         Surface(Modifier.fillMaxSize(), color = Paper) {
-            if (role.isEmpty()) {
+            if (role == "Ученик" && page == "Запись") {
+                RecordingScreen(
+                    plannedMinutes = 20,
+                    onFinished = { path ->
+                        lastVideoPath = path
+                        page = if (path != null) "Запись завершена" else "Главная"
+                    },
+                    onBack = { page = "Главная" }
+                )
+            } else if (role == "Ученик" && page == "Запись завершена") {
+                DoneScreen(
+                    path = lastVideoPath,
+                    onHome = { page = "Главная" },
+                    onHistory = { page = "История" }
+                )
+            } else if (role == "Ученик" && page == "История") {
+                HistoryScreen(
+                    videoDirectory = File(context.filesDir, "practice_videos"),
+                    onBack = { page = "Главная" }
+                )
+            } else if (role.isEmpty()) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Surface(shape = RoundedCornerShape(28.dp), color = Green, modifier = Modifier.size(90.dp)) {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Piano, null, tint = Color.White, modifier = Modifier.size(48.dp)) }
