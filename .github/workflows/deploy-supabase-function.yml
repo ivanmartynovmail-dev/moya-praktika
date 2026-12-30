@@ -25,4 +25,4 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          supabase functions deploy create-student --project-ref frmgkchcqywywrexnhmo
+          supabase functions deploy create-student --project-ref frmgkchcqywywrexnhmo --yes
