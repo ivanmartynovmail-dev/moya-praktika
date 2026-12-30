@@ -8,6 +8,7 @@ on:
     paths:
       - 'supabase/functions/create-student/**'
       - 'supabase/functions/bootstrap-teacher/**'
+      - 'supabase/functions/delete-student/**'
       - '.github/workflows/deploy-supabase-function.yml'
 
 jobs:
@@ -28,4 +29,5 @@ jobs:
         run: |
           supabase functions deploy create-student --project-ref frmgkchcqywywrexnhmo --yes
           supabase functions deploy update-student --project-ref frmgkchcqywywrexnhmo --yes
+          supabase functions deploy delete-student --project-ref frmgkchcqywywrexnhmo --yes
           supabase functions deploy bootstrap-teacher --project-ref frmgkchcqywywrexnhmo --yes
