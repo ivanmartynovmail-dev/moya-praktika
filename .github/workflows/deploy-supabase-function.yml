@@ -9,6 +9,7 @@ on:
       - 'supabase/functions/create-student/**'
       - 'supabase/functions/bootstrap-teacher/**'
       - 'supabase/functions/delete-student/**'
+      - 'supabase/functions/update-student/**'
       - '.github/workflows/deploy-supabase-function.yml'
 
 jobs:
