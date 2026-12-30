@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
   const login = (body.login ?? "").trim().toLowerCase() || `student${suffix}@students.moyapraktika.app`;
   const password = body.password ?? `Piano${1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000}`;
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(login)) return Response.json({ error: "Логин должен быть адресом электронной почты" }, { status: 400, headers: cors });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login)) return Response.json({ error: "Логин должен быть адресом электронной почты" }, { status: 400, headers: cors });
   if (password.length < 8 || password.length > 72) return Response.json({ error: "Пароль должен содержать от 8 до 72 символов" }, { status: 400, headers: cors });
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: login, password, email_confirm: true, user_metadata: { display_name: displayName }
