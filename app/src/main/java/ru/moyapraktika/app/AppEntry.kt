@@ -282,7 +282,26 @@ fun AppEntry() {
                                 } else {
                                     Text("Мои задания", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                     if (assignments.isEmpty()) Text("Пока нет назначенных заданий.", color = MPMuted)
-                                    assignments.forEach { AssignmentCard(it, false) }
+                                    assignments.forEach { assignment ->
+                                        AssignmentCard(
+                                            assignment,
+                                            showStudent = false,
+                                            onCompleted = { item ->
+                                                scope.launch {
+                                                    busy = true
+                                                    error = ""
+                                                    try {
+                                                        MPSupabase.completeAssignment(session!!, item.id, item.studentId, !item.completed)
+                                                        assignments = MPSupabase.assignments(session!!)
+                                                    } catch (e: Exception) {
+                                                        error = e.message ?: "Не удалось обновить задание"
+                                                    }
+                                                    busy = false
+                                                }
+                                            },
+                                            onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
+                                        )
+                                    }
                                 }
                             }
                             "Отчёты" -> {
@@ -400,8 +419,8 @@ fun AppEntry() {
                         if (busy) CircularProgressIndicator(color = MPGreen, modifier = Modifier.align(Alignment.CenterHorizontally))
                     }
                     NavigationBar(containerColor = Color.White) {
-                        val tabs = if (session!!.role == "teacher") listOf("Главная", "Ученики", "Задания", "Видеоотчёты") else listOf("Главная", "Задания", "История")
-                        val icons = if (session!!.role == "teacher") listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment, Icons.Default.Videocam) else listOf(Icons.Default.Home, Icons.Default.Assignment, Icons.Default.History)
+                        val tabs = if (session!!.role == "teacher") listOf("Главная", "Ученики", "Задания", "Отчёты") else listOf("Главная", "Задания", "Отчёты")
+                        val icons = if (session!!.role == "teacher") listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment, Icons.Default.Assessment) else listOf(Icons.Default.Home, Icons.Default.Assignment, Icons.Default.Assessment)
                         tabs.forEachIndexed { i, tab ->
                             NavigationBarItem(selected = page == tab, onClick = { page = tab }, icon = { Icon(icons[i], null) }, label = { Text(tab, fontSize = 10.sp) })
                         }
