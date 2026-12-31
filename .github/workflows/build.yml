@@ -35,11 +35,6 @@ jobs:
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Extract app archive
-        run: |
-          unzip -o app.zip -d .
-          find . -maxdepth 3 -name build.gradle.kts
-
       - name: Build APK
         run: gradle assembleDebug
 

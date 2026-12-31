@@ -41,7 +41,7 @@ fun ModernMoyaApp() {
             if (role == "Ученик" && page == "Запись") {
                 RecordingScreen(
                     plannedMinutes = 20,
-                    onFinished = { path ->
+                    onFinished = { path, _ ->
                         lastVideoPath = path
                         page = if (path != null) "Запись завершена" else "Главная"
                     },

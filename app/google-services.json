@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "385827275660",
+    "project_id": "moya-praktika",
+    "storage_bucket": "moya-praktika.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:385827275660:android:f4a8fccd13964314e70ca9",
+        "android_client_info": {
+          "package_name": "ru.moyapraktika.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCu7omGJwM2qgNRcJIyl6M4JLlL4j6E5PQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

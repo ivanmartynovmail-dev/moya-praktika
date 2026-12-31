@@ -10,10 +10,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: cors });
 
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!serviceKey) return Response.json({ error: "Server is not configured" }, { status: 500, headers: cors });
+  if (!url || !anonKey || !serviceKey) return Response.json({ error: "Server is not configured" }, { status: 500, headers: cors });
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return Response.json({ error: "Unauthorized" }, { status: 401, headers: cors });
@@ -31,11 +31,12 @@ Deno.serve(async (req) => {
   const displayName = (body.display_name ?? "").trim();
   if (displayName.length < 2 || displayName.length > 100) return Response.json({ error: "Enter the student's name" }, { status: 400, headers: cors });
 
-  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
-  const login = (body.login ?? "").trim().toLowerCase() || `student${suffix}@students.moyapraktika.app`;
-  const password = body.password ?? `Piano${1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000}`;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login)) return Response.json({ error: "Логин должен быть адресом электронной почты" }, { status: 400, headers: cors });
-  if (password.length < 8 || password.length > 72) return Response.json({ error: "Пароль должен содержать от 8 до 72 символов" }, { status: 400, headers: cors });
+  const login = (body.login ?? "").trim().toLowerCase();
+  const password = body.password ?? "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login)) return Response.json({ error: "Введите корректный email для входа ученика" }, { status: 400, headers: cors });
+  if (password.length < 8 || password.length > 72) return Response.json({ error: "Задайте пароль от 8 до 72 символов" }, { status: 400, headers: cors });
+  const notes = (body.notes ?? "").trim();
+  if (notes.length > 2000) return Response.json({ error: "Примечание не должно превышать 2000 символов" }, { status: 400, headers: cors });
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: login, password, email_confirm: true, user_metadata: { display_name: displayName }
   });
@@ -45,15 +46,25 @@ Deno.serve(async (req) => {
     id: created.user.id, role: "student", display_name: displayName
   });
   if (profileError) {
-    await admin.auth.admin.deleteUser(created.user.id);
+    const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);
+    if (cleanupError) {
+      return Response.json({
+        error: `Profile creation failed and the temporary auth account could not be removed: ${cleanupError.message}`
+      }, { status: 500, headers: cors });
+    }
     return Response.json({ error: profileError.message }, { status: 500, headers: cors });
   }
 
   const { data: student, error: studentError } = await admin.from("students").insert({
-    teacher_id: user.id, user_id: created.user.id, display_name: displayName, notes: body.notes ?? ""
+    teacher_id: user.id, user_id: created.user.id, display_name: displayName, notes
   }).select("id,display_name").single();
   if (studentError) {
-    await admin.auth.admin.deleteUser(created.user.id);
+    const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);
+    if (cleanupError) {
+      return Response.json({
+        error: `Student record creation failed and the temporary auth account could not be removed: ${cleanupError.message}`
+      }, { status: 500, headers: cors });
+    }
     return Response.json({ error: studentError.message }, { status: 500, headers: cors });
   }
 
