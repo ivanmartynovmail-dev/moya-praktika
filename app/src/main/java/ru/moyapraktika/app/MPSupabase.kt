@@ -314,6 +314,16 @@ object MPSupabase {
         }
     }
 
+    suspend fun updatePracticeReportTeacherComment(s: MPSession, reportId: String, comment: String) = withContext(Dispatchers.IO) {
+        require(s.role == "teacher") { "Оставлять отзыв может только преподаватель." }
+        request(
+            "PATCH",
+            "/rest/v1/practice_reports?id=eq.$reportId",
+            JSONObject().put("teacher_comment", comment.trim().takeIf { it.isNotBlank() } ?: JSONObject.NULL),
+            token = s.accessToken
+        )
+    }
+
     suspend fun deletePracticeReport(s: MPSession, reportId: String) = withContext(Dispatchers.IO) {
         require(s.role == "teacher") { "Удалять отчёты может только преподаватель." }
         val rows = request(
@@ -335,7 +345,7 @@ object MPSupabase {
 
     suspend fun practiceReports(s: MPSession): JSONArray = withContext(Dispatchers.IO) {
         val filter = if (s.role == "teacher") "teacher_id" else "user_id"
-        request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,student_comment,created_at,practice_sessions(started_at),students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
+        request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,student_comment,teacher_comment,created_at,practice_sessions(started_at),students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
     }
 
     suspend fun signedReportFileUrl(s: MPSession, path: String): String = signedVideoUrl(s, path)

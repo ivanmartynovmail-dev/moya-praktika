@@ -157,7 +157,7 @@ fun AppEntry() {
             if (session == null) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(shape = RoundedCornerShape(25.dp), color = MPGreen, modifier = Modifier.size(82.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Piano, null, tint = Color.White, modifier = Modifier.size(43.dp)) }
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(43.dp)) }
                     }
                     Spacer(Modifier.height(22.dp))
                     Text("МОЯ ПРАКТИКА", color = MPInk, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
@@ -287,8 +287,33 @@ fun AppEntry() {
                                         Text(if (session!!.role == "teacher") "Ваши ученики и их задания" else "Каждый день — маленький шаг вперёд", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                                         if (session!!.role == "student") {
                                             Spacer(Modifier.height(12.dp))
-                                            Button(onClick = { page = "Запись" }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Videocam, null); Spacer(Modifier.width(8.dp)); Text("Записать занятие") }
-                                            TextButton(onClick = { page = "История" }) { Text("Мои видеозаписи", color = Color.White) }
+                                            Button(
+                                                onClick = { videoAssignmentId = null; page = "Запись" },
+                                                modifier = Modifier.fillMaxWidth().height(54.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFC857), contentColor = MPInk)
+                                            ) {
+                                                Icon(Icons.Default.MusicNote, null)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Начать самостоятельную практику", fontWeight = FontWeight.Bold)
+                                            }
+                                            val totalPracticeMinutes = (0 until practiceReports.length()).sumOf { i ->
+                                                practiceReports.optJSONObject(i)?.optInt("duration_seconds")?.div(60) ?: 0
+                                            }
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Surface(Modifier.weight(1f), color = Color(0xFF315448), shape = RoundedCornerShape(12.dp)) {
+                                                    Column(Modifier.padding(10.dp)) {
+                                                        Text("ЗАПИСЕЙ", color = Color(0xFFB8D2C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                        Text("${practiceReports.length()}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                                Surface(Modifier.weight(1f), color = Color(0xFF315448), shape = RoundedCornerShape(12.dp)) {
+                                                    Column(Modifier.padding(10.dp)) {
+                                                        Text("МИНУТ ПРАКТИКИ", color = Color(0xFFB8D2C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                        Text("$totalPracticeMinutes", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                            TextButton(onClick = { page = "Отчёты" }) { Text("Мои записи и отзывы преподавателя", color = Color.White) }
                                         }
                                     }
                                 }
@@ -325,6 +350,18 @@ fun AppEntry() {
                                                 MPSupabase.deletePracticeReport(active, reportId)
                                                 practiceReports = MPSupabase.practiceReports(active)
                                             } catch (e: Exception) { error = e.message ?: "Не удалось удалить отчёт." }
+                                            busy = false
+                                        }
+                                    }, onSaveTeacherComment = { comment ->
+                                        val active = session
+                                        val reportId = report.optString("id")
+                                        if (active != null && reportId.isNotBlank()) scope.launch {
+                                            busy = true
+                                            error = ""
+                                            try {
+                                                MPSupabase.updatePracticeReportTeacherComment(active, reportId, comment)
+                                                practiceReports = MPSupabase.practiceReports(active)
+                                            } catch (e: Exception) { error = e.message ?: "Не удалось отправить отзыв ученику." }
                                             busy = false
                                         }
                                     })
@@ -600,28 +637,62 @@ private fun AssignmentCard(
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
-    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(item.title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-             Text("Назначено: ${formatAssignmentCreatedAt(item.createdAt)}", color = MPMuted, fontSize = 11.sp)
-             if (item.description.isNotBlank()) Text(item.description, color = MPMuted, fontSize = 13.sp)
-             if (item.dueDate == null) {
-                 Text("Срок не установлен", color = MPMuted, fontSize = 11.sp)
-             } else {
-                 val due = item.dueDate
-                 val status = if (item.completed) "Выполнено" else assignmentDeadlineStatus(due)
-                 Text("Срок: ${formatAssignmentDate(due)} · $status", color = if (status.startsWith("Просрочено")) MaterialTheme.colorScheme.error else MPGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-             }
+    val overdue = !item.completed && item.dueDate != null && assignmentDeadlineStatus(item.dueDate).startsWith("Просрочено")
+    val cardColor = when {
+        item.completed -> Color(0xFFEAF6EE)
+        overdue -> Color(0xFFFFEFED)
+        else -> Color(0xFFFFF8E8)
+    }
+    val statusColor = when {
+        item.completed -> Color(0xFF24734F)
+        overdue -> Color(0xFFB3261E)
+        else -> Color(0xFF9A5B00)
+    }
+    val statusText = when {
+        item.completed -> "ВЫПОЛНЕНО"
+        item.dueDate == null -> "ЖДЁТ ВЫПОЛНЕНИЯ"
+        else -> assignmentDeadlineStatus(item.dueDate).uppercase()
+    }
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = cardColor)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = statusColor, shape = RoundedCornerShape(8.dp)) {
+                    Text(statusText, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                if (showStudent && item.studentName.isNotBlank()) Text(item.studentName, color = MPInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text(item.title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            if (item.description.isNotBlank()) Text(item.description, color = MPInk, fontSize = 14.sp)
+            if (item.dueDate != null) {
+                Surface(color = if (overdue) Color(0xFFFFDAD6) else Color(0xFFFFE6B0), shape = RoundedCornerShape(12.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Schedule, contentDescription = null, tint = statusColor, modifier = Modifier.size(21.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("СРОК ВЫПОЛНЕНИЯ", color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(formatAssignmentDate(item.dueDate), color = statusColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            if (!item.completed) Text(assignmentDeadlineStatus(item.dueDate), color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            } else Text("Срок выполнения не установлен", color = MPMuted, fontSize = 12.sp)
+            Text("Назначено: ${formatAssignmentCreatedAt(item.createdAt)}", color = MPMuted, fontSize = 11.sp)
             if (item.completed) {
-                Text("✓ Выполнено", color = MPGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF24734F))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Отличная работа! Задание выполнено.", color = Color(0xFF24734F), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
             } else if (onRecord != null) {
-                Text("После 10, 15, 20 или 30 минут записи задание отметится автоматически.", color = MPMuted, fontSize = 11.sp)
-                TextButton(onClick = { onRecord(item) }, modifier = Modifier.align(Alignment.End)) {
-                    Text("Начать практику")
+                Text("Выполни практику и отправь запись преподавателю. После нужной продолжительности задание отметится автоматически.", color = MPInk, fontSize = 12.sp)
+                Button(onClick = { onRecord(item) }, modifier = Modifier.fillMaxWidth().height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF347B62))) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("Начать задание", fontWeight = FontWeight.Bold)
                 }
             }
             if (onEdit != null || onDelete != null) {
-                Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     onEdit?.let { TextButton(onClick = it) { Text("Изменить") } }
                     onDelete?.let { TextButton(onClick = it) { Text("Удалить", color = MaterialTheme.colorScheme.error) } }
                 }
@@ -629,7 +700,6 @@ private fun AssignmentCard(
         }
     }
 }
-
 @Composable
 private fun VideosListScreen(
     videos: List<MPVideo>,

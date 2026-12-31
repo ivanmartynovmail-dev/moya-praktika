@@ -41,7 +41,8 @@ private fun formatMoscowTime(value: String): String {
 internal fun ReportCard(
     report: JSONObject,
     session: MPSession,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onSaveTeacherComment: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val reportId = report.optString("id")
@@ -62,6 +63,7 @@ internal fun ReportCard(
     var selectedFrame by remember { mutableIntStateOf(-1) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var teacherComment by remember(reportId) { mutableStateOf(report.optString("teacher_comment")) }
     var playing by remember { mutableStateOf(false) }
     var prepared by remember { mutableStateOf(false) }
     var durationMs by remember { mutableIntStateOf(0) }
@@ -125,6 +127,14 @@ internal fun ReportCard(
                     Text("Отправлено: ${formatMoscowTime(sentAt)} МСК", color = Color.Gray, fontSize = 11.sp)
                     Text("Запись: ${formatMoscowTime(startedAt)} МСК · ${report.optInt("duration_seconds") / 60} мин ${report.optInt("duration_seconds") % 60} сек", color = Color.Gray, fontSize = 11.sp)
                     if (report.optString("student_comment").isNotBlank()) Text("Комментарий ученика: ${report.optString("student_comment")}", color = Color(0xFF20352F), fontSize = 13.sp)
+                    if (session.role == "student" && report.optString("teacher_comment").isNotBlank()) {
+                        Surface(color = Color(0xFFE6F4EC), shape = RoundedCornerShape(10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                Text("ОТЗЫВ ПРЕПОДАВАТЕЛЯ", color = Color(0xFF24734F), fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text(report.optString("teacher_comment"), color = Color(0xFF20352F), fontSize = 14.sp)
+                            }
+                        }
+                    }
                     Text(if (expanded) "Нажмите, чтобы свернуть" else "Нажмите, чтобы открыть отчёт", color = Color(0xFF347B62), fontSize = 11.sp)
                 }
                 IconButton(onClick = { expanded = !expanded }) {
@@ -176,6 +186,18 @@ internal fun ReportCard(
                     }
                 }
                 if (session.role == "teacher") {
+                    Text("ОБРАТНАЯ СВЯЗЬ УЧЕНИКУ", color = Color(0xFF24734F), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    OutlinedTextField(
+                        value = teacherComment,
+                        onValueChange = { teacherComment = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        label = { Text("Ваш комментарий к занятию") },
+                        placeholder = { Text("Что получилось хорошо? Над чем поработать дальше?") }
+                    )
+                    Button(onClick = { onSaveTeacherComment(teacherComment) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Отправить отзыв ученику")
+                    }
                     TextButton(onClick = { confirmDelete = true }, enabled = !deleting) {
                         Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp))
