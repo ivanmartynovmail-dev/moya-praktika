@@ -42,7 +42,7 @@ internal fun PracticeReportRecordingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { ContextCompat.getMainExecutor(context) }
     var mode by remember { mutableStateOf("audio_photos") }
-    var selectedMinutes by remember { mutableIntStateOf(plannedMinutes.coerceIn(listOf(10, 15, 20, 30))) }
+    var selectedMinutes by remember { mutableIntStateOf(if (plannedMinutes in listOf(10, 15, 20, 30)) plannedMinutes else 20) }
     var audioGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
