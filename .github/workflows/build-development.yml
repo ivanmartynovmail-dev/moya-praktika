@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - v0.2-development
+      - feature/audio-photo-reports
   pull_request:
     branches:
       - v0.2-development
