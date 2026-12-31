@@ -25,6 +25,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import org.json.JSONArray
 
 private val MPGreen = Color(0xFF347B62)
@@ -68,6 +73,7 @@ fun AppEntry() {
     var editingAssignment by remember { mutableStateOf<MPAssignment?>(null) }
     var assignmentTitle by remember { mutableStateOf("") }
     var assignmentDescription by remember { mutableStateOf("") }
+    var assignmentDueDate by remember { mutableStateOf("") }
     var videoPath by remember { mutableStateOf<String?>(null) }
     var videoDurationSeconds by remember { mutableIntStateOf(0) }
     var videoAssignmentId by remember { mutableStateOf<String?>(null) }
@@ -358,7 +364,7 @@ fun AppEntry() {
                                             if (!st.login.isNullOrBlank()) Text("Логин: ${st.login}", color = MPMuted, fontSize = 12.sp)
                                             Column {
                                                 TextButton(onClick = { editingStudent = st; editName = st.displayName; editNotes = st.notes; editLogin = ""; editPassword = ""; issueNewPassword = false }) { Text("Изменить", color = MPGreen) }
-                                                TextButton(onClick = { assignmentStudent = st }) { Text("Назначить задание", color = MPGreen) }
+                                                TextButton(onClick = { editingAssignment = null; assignmentStudent = st; assignmentTitle = ""; assignmentDescription = ""; assignmentDueDate = "" }) { Text("Назначить задание", color = MPGreen) }
                                                 TextButton(onClick = { deletingStudent = st }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                                             }
                                         }
@@ -373,7 +379,7 @@ fun AppEntry() {
                                         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                                             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 Text(st.displayName, Modifier.weight(1f), color = MPInk, fontWeight = FontWeight.SemiBold)
-                                                TextButton(onClick = { assignmentStudent = st }) { Text("Добавить +") }
+                                                TextButton(onClick = { editingAssignment = null; assignmentStudent = st; assignmentTitle = ""; assignmentDescription = ""; assignmentDueDate = "" }) { Text("Добавить +") }
                                             }
                                         }
                                     }
@@ -387,6 +393,7 @@ fun AppEntry() {
                                                 assignmentStudent = students.firstOrNull { it.id == assignment.studentId }
                                                 assignmentTitle = assignment.title
                                                 assignmentDescription = assignment.description
+                                                assignmentDueDate = assignment.dueDate.orEmpty()
                                             },
                                             onDelete = { deletingAssignment = assignment }
                                         )
