@@ -6,7 +6,7 @@ on:
       project_ref:
         description: "Supabase project reference to deploy to"
         required: true
-        default: "dcrqjkupcmfmkozwexjn"
+        default: "frmgkchcqywywrexnhmo"
         type: string
   push:
     branches:

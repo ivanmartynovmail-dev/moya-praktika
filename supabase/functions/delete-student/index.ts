@@ -36,15 +36,22 @@ Deno.serve(async (req) => {
 
   const storage = admin.storage.from("practice-videos");
   const paths: string[] = [];
-  for (let offset = 0; ; offset += 100) {
-    const { data: files, error: filesError } = await storage.list(studentId, { limit: 100, offset });
-    if (filesError) return Response.json({ error: `Could not list student videos: ${filesError.message}` }, { status: 500, headers: cors });
-    paths.push(...files.filter(file => file.id).map(file => `${studentId}/${file.name}`));
-    if (files.length < 100) break;
+  const prefixes = [studentId];
+  while (prefixes.length > 0) {
+    const prefix = prefixes.pop()!;
+    for (let offset = 0; ; offset += 100) {
+      const { data: files, error: filesError } = await storage.list(prefix, { limit: 100, offset });
+      if (filesError) return Response.json({ error: `Could not list student files: ${filesError.message}` }, { status: 500, headers: cors });
+      for (const file of files ?? []) {
+        if (file.id) paths.push(`${prefix}/${file.name}`);
+        else prefixes.push(`${prefix}/${file.name}`);
+      }
+      if ((files?.length ?? 0) < 100) break;
+    }
   }
   for (let start = 0; start < paths.length; start += 100) {
     const { error: storageDeleteError } = await storage.remove(paths.slice(start, start + 100));
-    if (storageDeleteError) return Response.json({ error: `Could not delete student videos: ${storageDeleteError.message}` }, { status: 500, headers: cors });
+    if (storageDeleteError) return Response.json({ error: `Could not delete student files: ${storageDeleteError.message}` }, { status: 500, headers: cors });
   }
 
   if (student.user_id) {

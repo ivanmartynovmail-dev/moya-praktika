@@ -47,6 +47,7 @@ fun AppEntry() {
     var assignments by remember { mutableStateOf(emptyList<MPAssignment>()) }
     var videos by remember { mutableStateOf(emptyList<MPVideo>()) }
     var practiceReports by remember { mutableStateOf(JSONArray()) }
+    var practiceReportsError by remember { mutableStateOf("") }
     var studentName by remember { mutableStateOf("") }
     var studentNotes by remember { mutableStateOf("") }
     var studentLogin by remember { mutableStateOf("") }
@@ -96,13 +97,20 @@ fun AppEntry() {
         val s = session ?: return
         scope.launch {
             busy = true; error = ""
+            practiceReportsError = ""
             try {
                 if (s.role == "teacher") students = MPSupabase.students(s)
                 assignments = MPSupabase.assignments(s)
                 videos = MPSupabase.videos(s)
                 // Reports are an optional feature until the database migration is applied.
                 // A missing reports table must not block student, assignment, or video workflows.
-                practiceReports = runCatching { MPSupabase.practiceReports(s) }.getOrElse { JSONArray() }
+                try {
+                    practiceReports = MPSupabase.practiceReports(s)
+                    practiceReportsError = ""
+                } catch (e: Exception) {
+                    practiceReports = JSONArray()
+                    practiceReportsError = e.message ?: "Не удалось загрузить отчёты."
+                }
             } catch (e: Exception) { error = e.message ?: "Не удалось загрузить данные" }
             busy = false
         }
@@ -279,7 +287,8 @@ fun AppEntry() {
                             }
                             "Отчёты" -> {
                                 Text("Отчёты о занятиях", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                                if (practiceReports.length() == 0) Text("Пока нет отправленных аудиоотчётов.", color = MPMuted)
+                                if (practiceReportsError.isNotBlank()) Text("Не удалось загрузить отчёты: $practiceReportsError", color = MaterialTheme.colorScheme.error)
+                                if (practiceReports.length() == 0 && practiceReportsError.isBlank()) Text("Пока нет отправленных аудиоотчётов.", color = MPMuted)
                                 for (index in 0 until practiceReports.length()) {
                                     val report = practiceReports.optJSONObject(index) ?: continue
                                     val student = report.optJSONObject("students")?.optString("display_name").orEmpty()
