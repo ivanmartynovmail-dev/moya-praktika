@@ -83,6 +83,8 @@ fun AppEntry() {
     var reportFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }
     var reportDurationSeconds by remember { mutableIntStateOf(0) }
     var reportStartedAtMillis by remember { mutableLongStateOf(0L) }
+    var reportPlannedMinutes by remember { mutableIntStateOf(20) }
+    var reportStudentComment by remember { mutableStateOf("") }
     var reportUploading by remember { mutableStateOf(false) }
     var reportUploadMessage by remember { mutableStateOf("") }
 
@@ -182,11 +184,13 @@ fun AppEntry() {
             } else if (page == "Запись") {
                 PracticeReportRecordingScreen(
                     plannedMinutes = 20,
-                    onFinished = { audio, frames, duration, startedAtMillis ->
+                    onFinished = { audio, frames, duration, startedAtMillis, selectedMinutes ->
                         reportAudioFile = audio
                         reportFrames = frames
                         reportDurationSeconds = duration
                         reportStartedAtMillis = startedAtMillis
+                        reportPlannedMinutes = selectedMinutes
+                        reportStudentComment = ""
                         reportUploadMessage = ""
                         page = "Отчёт"
                     },
@@ -199,6 +203,8 @@ fun AppEntry() {
                     durationSeconds = reportDurationSeconds,
                     uploading = reportUploading,
                     uploadMessage = reportUploadMessage,
+                    studentComment = reportStudentComment,
+                    onCommentChange = { reportStudentComment = it },
                     onUpload = {
                         val activeSession = session
                         val audio = reportAudioFile
@@ -207,7 +213,11 @@ fun AppEntry() {
                                 reportUploading = true
                                 reportUploadMessage = ""
                                 try {
-                                    MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds, reportStartedAtMillis)
+                                    MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds, reportStartedAtMillis, reportStudentComment)
+                                    if (!videoAssignmentId.isNullOrBlank() && reportDurationSeconds >= reportPlannedMinutes * 60) {
+                                        val assignment = assignments.firstOrNull { it.id == videoAssignmentId }
+                                        if (assignment != null) MPSupabase.completeAssignment(activeSession, assignment.id, assignment.studentId, true)
+                                    }
                                     reportUploadMessage = "Отчёт отправлен преподавателю."
                                     refresh()
                                 } catch (e: Exception) {
@@ -294,19 +304,6 @@ fun AppEntry() {
                                         AssignmentCard(
                                             assignment,
                                             showStudent = false,
-                                            onCompleted = { item ->
-                                                scope.launch {
-                                                    busy = true
-                                                    error = ""
-                                                    try {
-                                                        MPSupabase.completeAssignment(session!!, item.id, item.studentId, !item.completed)
-                                                        assignments = MPSupabase.assignments(session!!)
-                                                    } catch (e: Exception) {
-                                                        error = e.message ?: "Не удалось обновить задание"
-                                                    }
-                                                   busy = false
-                                                }
-                                            },
                                             onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
                                         )
                                     }
@@ -333,25 +330,7 @@ fun AppEntry() {
                                     })
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text("Видеоотчёты", color = MPGreen, fontWeight = FontWeight.SemiBold)
-                                VideosListScreen(
-                                    videos = videos,
-                                    isTeacher = session!!.role == "teacher",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    loading = busy,
-                                    errorMessage = error,
-                                    onBack = {},
-                                    onOpen = { video -> openVideo(video) },
-                                    onComment = { video, text, onSuccess ->
-                                        scope.launch {
-                                            busy = true
-                                            error = ""
-                                            try { MPSupabase.addVideoComment(session!!, video.id, text); onSuccess(); videos = MPSupabase.videos(session!!) }
-                                            catch (e: Exception) { error = e.message ?: "Не удалось отправить комментарий" }
-                                            busy = false
-                                        }
-                                    }
-                                )
+                                
                             }
                             "Ученики" -> {
                                 Text("Мои ученики", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
