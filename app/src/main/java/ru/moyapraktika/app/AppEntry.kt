@@ -291,42 +291,24 @@ fun AppEntry() {
                                 if (practiceReports.length() == 0 && practiceReportsError.isBlank()) Text("Пока нет отправленных аудиоотчётов.", color = MPMuted)
                                 for (index in 0 until practiceReports.length()) {
                                     val report = practiceReports.optJSONObject(index) ?: continue
-                                    val student = report.optJSONObject("students")?.optString("display_name").orEmpty()
-                                    val frames = report.optJSONArray("practice_report_frames") ?: JSONArray()
-                                    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (student.isNotBlank()) Text(student, color = MPGreen, fontWeight = FontWeight.Bold)
-                                            Text(if (report.optString("report_mode") == "audio_photos") "Аудио + фотокадры" else "Только аудио", color = MPInk, fontWeight = FontWeight.SemiBold)
-                                            Text(report.optString("created_at"), color = MPMuted, fontSize = 12.sp)
-                                            Text("Длительность: ${report.optInt("duration_seconds") / 60} мин ${report.optInt("duration_seconds") % 60} сек", color = MPMuted)
-                                            Button(onClick = {
-                                                val active = session
-                                                val path = report.optString("audio_storage_path")
-                                                if (active != null && path.isNotBlank()) scope.launch {
-                                                    runCatching {
-                                                        val uri = Uri.parse(MPSupabase.signedVideoUrl(active, path))
-                                                        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/mp4"))
-                                                    }.onFailure { error = it.message ?: "Не удалось открыть аудиозапись." }
+                                    ReportCard(
+                                        report = report,
+                                        session = session!!,
+                                        onDelete = {
+                                            val active = session
+                                            val reportId = report.optString("id")
+                                            if (active != null && reportId.isNotBlank()) scope.launch {
+                                                busy = true
+                                                try {
+                                                    MPSupabase.deletePracticeReport(active, reportId)
+                                                    practiceReports = MPSupabase.practiceReports(active)
+                                                } catch (e: Exception) {
+                                                    error = e.message ?: "Не удалось удалить отчёт."
                                                 }
-                                            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text("Слушать аудиозапись") }
-                                            if (frames.length() > 0) {
-                                                Text("Фотокадры (${frames.length()})", color = MPInk, fontWeight = FontWeight.SemiBold)
-                                                for (frameIndex in 0 until frames.length()) {
-                                                    val frame = frames.optJSONObject(frameIndex) ?: continue
-                                                    TextButton(onClick = {
-                                                        val active = session
-                                                        val path = frame.optString("storage_path")
-                                                        if (active != null && path.isNotBlank()) scope.launch {
-                                                            runCatching {
-                                                                val uri = Uri.parse(MPSupabase.signedVideoUrl(active, path))
-                                                                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/jpeg"))
-                                                            }.onFailure { error = it.message ?: "Не удалось открыть фотокадр." }
-                                                        }
-                                                    }) { Text("Кадр ${frame.optInt("captured_at_seconds") / 60}:${(frame.optInt("captured_at_seconds") % 60).toString().padStart(2, '0')}") }
-                                                }
+                                                busy = false
                                             }
                                         }
-                                    }
+                                    )
                                 }
                             }
                             "Ученики" -> {
