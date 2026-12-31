@@ -10,8 +10,8 @@ import java.net.URL
  * Never place a service_role or secret key in the Android app.
  */
 object SupabaseConfig {
-    const val PROJECT_URL = "https://frmgkchcqywywrexnhmo.supabase.co"
-    const val PUBLISHABLE_KEY = "sb_publishable_j_pzArHcT3l1bKcQCGzmVg_McHEZaac"
+    const val PROJECT_URL = "https://dcrqjkupcmfmkozwexjn.supabase.co"
+    const val PUBLISHABLE_KEY = "sb_publishable_GnOVwAP5bugYIO87W-ltfw_IAACYQJx"
 
     suspend fun checkConnection(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
