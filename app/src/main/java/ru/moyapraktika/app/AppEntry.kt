@@ -612,16 +612,13 @@ private fun AssignmentCard(
                  val status = if (item.completed) "Выполнено" else assignmentDeadlineStatus(due)
                  Text("Срок: ${formatAssignmentDate(due)} · $status", color = if (status.startsWith("Просрочено")) MaterialTheme.colorScheme.error else MPGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
              }
-            if (onCompleted != null) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = item.completed, onCheckedChange = { onCompleted(item) })
-                        Text(if (item.completed) "Выполнено" else "Отметить выполнение", Modifier.weight(1f), color = MPMuted, fontSize = 12.sp)
-                    }
-                    onRecord?.let { TextButton(onClick = { it(item) }, modifier = Modifier.align(Alignment.End)) { Text("Записать отчёт о практике") } }
+            if (item.completed) {
+                Text("✓ Выполнено", color = MPGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            } else if (onRecord != null) {
+                Text("После 10, 15, 20 или 30 минут записи задание отметится автоматически.", color = MPMuted, fontSize = 11.sp)
+                TextButton(onClick = { onRecord(item) }, modifier = Modifier.align(Alignment.End)) {
+                    Text("Начать практику")
                 }
-            } else if (item.completed) {
-                Text("Выполнено учеником", color = MPGreen, fontSize = 12.sp)
             }
             if (onEdit != null || onDelete != null) {
                 Column {
