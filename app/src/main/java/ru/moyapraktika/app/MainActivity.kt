@@ -356,7 +356,7 @@ internal fun RecordingScreen(
                                 it.setSurfaceProvider(previewView.surfaceProvider)
                             }
                             val recorder = Recorder.Builder()
-                                .setQualitySelector(QualitySelector.from(Quality.SD, QualitySelector.FALLBACK_STRATEGY_LOWER_QUALITY))
+                                .setQualitySelector(QualitySelector.from(Quality.SD))
                                 .build()
                             val capture = VideoCapture.withOutput(recorder)
                             videoCapture = capture
