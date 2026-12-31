@@ -10,6 +10,7 @@ on:
   pull_request:
     branches:
       - v0.2-development
+      - feature/audio-photo-reports
 
 permissions:
   contents: read
