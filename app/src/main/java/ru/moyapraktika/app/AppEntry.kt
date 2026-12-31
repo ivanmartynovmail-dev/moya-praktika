@@ -344,13 +344,13 @@ fun AppEntry() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = studentName, onValueChange = { studentName = it }, label = { Text("Имя и фамилия") }, singleLine = true)
                     OutlinedTextField(value = studentNotes, onValueChange = { studentNotes = it }, label = { Text("Примечание (необязательно)") })
-                    OutlinedTextField(value = studentLogin, onValueChange = { studentLogin = it.take(254) }, label = { Text("Логин ученика — email (необязательно)") }, singleLine = true, placeholder = { Text("Оставьте пустым — создадим автоматически") })
-                    OutlinedTextField(value = studentPassword, onValueChange = { studentPassword = it.take(72) }, label = { Text("Пароль ученика (необязательно)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), placeholder = { Text("Придумайте свой, от 8 символов") })
+                    OutlinedTextField(value = studentLogin, onValueChange = { studentLogin = it.take(254) }, label = { Text("Логин ученика — email *") }, singleLine = true, placeholder = { Text("Введите email для входа") })
+                    OutlinedTextField(value = studentPassword, onValueChange = { studentPassword = it.take(72) }, label = { Text("Пароль ученика *") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), placeholder = { Text("Задайте свой пароль, минимум 8 символов") })
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
-                TextButton(enabled = studentName.trim().length >= 2 && (studentPassword.isBlank() || studentPassword.length >= 8) && !busy, onClick = {
+                TextButton(enabled = studentName.trim().length >= 2 && studentLogin.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) && studentPassword.length in 8..72 && !busy, onClick = {
                     scope.launch {
                         busy = true; error = ""
                         try {
