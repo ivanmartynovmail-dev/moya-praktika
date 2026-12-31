@@ -377,7 +377,7 @@ fun AppEntry() {
                                                 }
                                             }
                                             Text(
-                                                if (practiceReports.isEmpty) "Начни с первой записи — здесь будет собираться история твоих занятий."
+                                                if (practiceReports.length() == 0) "Начни с первой записи — здесь будет собираться история твоих занятий."
                                                 else "Уже отправлено ${practiceReports.length()} записей. Продолжай заниматься регулярно!",
                                                 color = MPMuted, fontSize = 13.sp
                                             )
