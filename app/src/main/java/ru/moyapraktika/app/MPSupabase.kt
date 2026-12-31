@@ -260,7 +260,8 @@ object MPSupabase {
         audioFile: File,
         frames: List<MPReportFrame>,
         assignmentId: String?,
-        durationSeconds: Int
+        durationSeconds: Int,
+        startedAtMillis: Long
     ): MPPracticeReport = withContext(Dispatchers.IO) {
         require(audioFile.isFile && audioFile.length() > 0) { "Аудиозапись не найдена или пуста." }
         require(durationSeconds >= 0) { "Длительность указана неверно." }
@@ -274,7 +275,10 @@ object MPSupabase {
         try {
             storageRequest("POST", audioPath, s.accessToken, audioFile, "audio/mp4")
             uploaded += audioPath
-            val sessionBody = JSONObject().put("student_id", studentId).put("duration_seconds", durationSeconds)
+            val sessionBody = JSONObject()
+                .put("student_id", studentId)
+                .put("duration_seconds", durationSeconds)
+                .put("started_at", java.time.Instant.ofEpochMilli(startedAtMillis).toString())
             if (!assignmentId.isNullOrBlank()) sessionBody.put("assignment_id", assignmentId)
             sessionId = request("POST", "/rest/v1/practice_sessions", sessionBody, s.accessToken, "return=representation").getJSONObject(0).getString("id")
             val report = request(
