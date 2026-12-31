@@ -304,7 +304,7 @@ fun AppEntry() {
                                                     } catch (e: Exception) {
                                                         error = e.message ?: "Не удалось обновить задание"
                                                     }
-                                                    busy = false
+                                                   busy = false
                                                 }
                                             },
                                             onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
@@ -579,8 +579,8 @@ fun AppEntry() {
                     Text("Ученик: ${assignmentStudent!!.displayName}", color = MPMuted)
                     OutlinedTextField(value = assignmentTitle, onValueChange = { assignmentTitle = it }, label = { Text("Название задания") }, singleLine = true)
                     OutlinedTextField(value = assignmentDescription, onValueChange = { assignmentDescription = it }, label = { Text("Что нужно сделать") }, minLines = 2)
-                     OutlinedTextField(value = assignmentDueDate, onValueChange = { assignmentDueDate = it }, label = { Text("Срок выполнения (ГГГГ-ММ-ДД)") }, placeholder = { Text("2027-01-15") }, singleLine = true)
-                     Text("Оставьте поле пустым, если срок не ограничен.", color = MPMuted, fontSize = 11.sp)
+                            OutlinedTextField(value = assignmentDueDate, onValueChange = { assignmentDueDate = it }, label = { Text("Срок выполнения (ГГГГ-ММ-ДД)") }, placeholder = { Text("2027-01-15") }, singleLine = true)
+                            Text("Оставьте поле пустым, если срок не ограничен.", color = MPMuted, fontSize = 11.sp)
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -589,20 +589,20 @@ fun AppEntry() {
                     scope.launch {
                         busy = true; error = ""
                         try {
-                             val activeEdit = editingAssignment
-                             val deadline = assignmentDueDate.trim().takeIf { it.isNotBlank() }
-                             if (deadline != null && !deadline.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
-                                 error("Укажите срок в формате ГГГГ-ММ-ДД")
+                            val activeEdit = editingAssignment
+                            val deadline = assignmentDueDate.trim().takeIf { it.isNotBlank() }
+                            if (deadline != null && !deadline.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                                error("Укажите срок в формате ГГГГ-ММ-ДД")
                                  busy = false
-                                 return@launch
+                                return@launch
                              }
                              if (deadline != null) LocalDate.parse(deadline)
-                             if (activeEdit == null) {
-                                 MPSupabase.createAssignment(session!!, assignmentStudent!!.id, assignmentTitle.trim(), assignmentDescription.trim(), deadline)
+                            if (activeEdit == null) {
+                                MPSupabase.createAssignment(session!!, assignmentStudent!!.id, assignmentTitle.trim(), assignmentDescription.trim(), deadline)
                              } else {
-                                 MPSupabase.updateAssignment(session!!, activeEdit.id, assignmentTitle.trim(), assignmentDescription.trim(), deadline)
+                                MPSupabase.updateAssignment(session!!, activeEdit.id, assignmentTitle.trim(), assignmentDescription.trim(), deadline)
                              }
-                             assignmentTitle = ""; assignmentDescription = ""; assignmentDueDate = ""; assignmentStudent = null; editingAssignment = null; refresh()
+                            assignmentTitle = ""; assignmentDescription = ""; assignmentDueDate = ""; assignmentStudent = null; editingAssignment = null; refresh()
                         } catch (e: Exception) { error = e.message ?: "Не удалось сохранить задание" }
                         busy = false
                     }
@@ -630,7 +630,6 @@ private fun AssignmentCard(
                  val status = assignmentDeadlineStatus(due)
                  Text("Срок: ${formatAssignmentDate(due)} · $status", color = if (status.startsWith("Просрочено")) MaterialTheme.colorScheme.error else MPGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
              }
-            if (item.dueDate != null) Text("Срок: ${item.dueDate}", color = MPMuted, fontSize = 11.sp)
             if (onCompleted != null) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
