@@ -12,6 +12,8 @@ import androidx.camera.core.Preview
 import androidx.camera.core.ImageCapture.OutputFileOptions
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
@@ -139,7 +141,7 @@ internal fun PracticeReportRecordingScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TextButton(onClick = { if (recording) stopAndFinish() else onBack() }) { Text("← Назад") }
         Text("Отчёт о занятии", style = MaterialTheme.typography.headlineSmall)
         Text("Выберите, что отправить преподавателю.")
@@ -166,7 +168,6 @@ internal fun PracticeReportRecordingScreen(
                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Предпросмотр фронтальной камеры", style = MaterialTheme.typography.titleSmall)
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(220.dp))
-                    Text("Во время занятия приложение делает фотокадры через случайные интервалы примерно 10–20 секунд.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -216,6 +217,5 @@ internal fun PracticeReportRecordingScreen(
             Spacer(Modifier.width(8.dp))
             Text(if (recording) "Завершить занятие" else "Начать запись")
         }
-        Text("Аудио записывается непрерывно. Фотокадры сохраняются отдельно и отправляются вместе со звуком.", style = MaterialTheme.typography.bodySmall)
     }
 }
