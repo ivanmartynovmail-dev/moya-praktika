@@ -31,6 +31,8 @@ data class MPAssignment(
     val completed: Boolean
 )
 data class MPVideoComment(val body: String, val createdAt: String)
+data class MPReportFrame(val file: File, val capturedAtSeconds: Int)
+data class MPPracticeReport(val id: String, val mode: String, val audioPath: String, val durationSeconds: Int, val framePaths: List<String>)
 data class MPVideo(
     val id: String,
     val studentName: String,
@@ -253,6 +255,63 @@ object MPSupabase {
         }
     }
 
+    suspend fun uploadPracticeReport(
+        s: MPSession,
+        audioFile: File,
+        frames: List<MPReportFrame>,
+        assignmentId: String?,
+        durationSeconds: Int
+    ): MPPracticeReport = withContext(Dispatchers.IO) {
+        require(audioFile.isFile && audioFile.length() > 0) { "Аудиозапись не найдена или пуста." }
+        require(durationSeconds >= 0) { "Длительность указана неверно." }
+        val studentRows = request("GET", "/rest/v1/students?select=id&user_id=eq.${s.userId}&is_active=eq.true", token = s.accessToken)
+        if (studentRows.length() != 1) error("Не удалось определить аккаунт ученика.")
+        val studentId = studentRows.getJSONObject(0).getString("id")
+        val prefix = "$studentId/reports/${UUID.randomUUID()}"
+        val audioPath = "$prefix/audio.m4a"
+        val uploaded = mutableListOf<String>()
+        var sessionId: String? = null
+        try {
+            storageRequest("POST", audioPath, s.accessToken, audioFile, "audio/mp4")
+            uploaded += audioPath
+            val sessionBody = JSONObject().put("student_id", studentId).put("duration_seconds", durationSeconds)
+            if (!assignmentId.isNullOrBlank()) sessionBody.put("assignment_id", assignmentId)
+            sessionId = request("POST", "/rest/v1/practice_sessions", sessionBody, s.accessToken, "return=representation").getJSONObject(0).getString("id")
+            val report = request(
+                "POST", "/rest/v1/practice_reports",
+                JSONObject().put("session_id", sessionId).put("student_id", studentId)
+                    .put("report_mode", if (frames.isEmpty()) "audio" else "audio_photos")
+                    .put("audio_storage_path", audioPath).put("duration_seconds", durationSeconds),
+                s.accessToken, "return=representation"
+            ).getJSONObject(0)
+            val reportId = report.getString("id")
+            val framePaths = mutableListOf<String>()
+            frames.forEachIndexed { index, frame ->
+                require(frame.file.isFile && frame.file.length() > 0) { "Не найден фотокадр №${index + 1}." }
+                val path = "$prefix/frame_${index + 1}.jpg"
+                storageRequest("POST", path, s.accessToken, frame.file, "image/jpeg")
+                uploaded += path
+                request("POST", "/rest/v1/practice_report_frames",
+                    JSONObject().put("report_id", reportId).put("storage_path", path)
+                        .put("captured_at_seconds", frame.capturedAtSeconds),
+                    s.accessToken)
+                framePaths += path
+            }
+            MPPracticeReport(reportId, if (frames.isEmpty()) "audio" else "audio_photos", audioPath, durationSeconds, framePaths)
+        } catch (failure: Exception) {
+            uploaded.forEach { path -> runCatching { storageRequest("DELETE", path, s.accessToken) } }
+            if (sessionId != null) runCatching { request("DELETE", "/rest/v1/practice_sessions?id=eq.$sessionId", token = s.accessToken) }
+            throw failure
+        }
+    }
+
+    suspend fun practiceReports(s: MPSession): JSONArray = withContext(Dispatchers.IO) {
+        val filter = if (s.role == "teacher") "teacher_id" else "user_id"
+        request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,created_at,students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
+    }
+
+    suspend fun signedReportFileUrl(s: MPSession, path: String): String = signedVideoUrl(s, path)
+
     suspend fun videos(s: MPSession): List<MPVideo> = withContext(Dispatchers.IO) {
         val studentFilter = if (s.role == "teacher") "teacher_id" else "user_id"
         val query = "/rest/v1/video_assets?select=id,storage_path,created_at,students!inner(display_name,$studentFilter),practice_sessions(duration_seconds),video_comments(body,created_at)&students.$studentFilter=eq.${s.userId}&order=created_at.desc"
@@ -296,7 +355,7 @@ object MPSupabase {
         request("POST", "/rest/v1/video_comments", comment, token = s.accessToken)
     }
 
-    private fun storageRequest(method: String, path: String, token: String, file: File? = null) {
+    private fun storageRequest(method: String, path: String, token: String, file: File? = null, contentType: String = "video/mp4") {
         val url = URL("$BASE/storage/v1/object/practice-videos/${Uri.encode(path, "/")}")
         val connection = url.openConnection() as HttpURLConnection
         try {
@@ -307,7 +366,7 @@ object MPSupabase {
             connection.setRequestProperty("Authorization", "Bearer $token")
             if (file != null) {
                 connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "video/mp4")
+                connection.setRequestProperty("Content-Type", contentType)
                 connection.setRequestProperty("x-upsert", "false")
                 connection.setFixedLengthStreamingMode(file.length())
                 file.inputStream().use { input ->
