@@ -31,11 +31,10 @@ Deno.serve(async (req) => {
   const displayName = (body.display_name ?? "").trim();
   if (displayName.length < 2 || displayName.length > 100) return Response.json({ error: "Enter the student's name" }, { status: 400, headers: cors });
 
-  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
-  const login = (body.login ?? "").trim().toLowerCase() || `student${suffix}@students.moyapraktika.app`;
-  const password = body.password || `Mp-${Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login)) return Response.json({ error: "Логин должен быть адресом электронной почты" }, { status: 400, headers: cors });
-  if (password.length < 8 || password.length > 72) return Response.json({ error: "Пароль должен содержать от 8 до 72 символов" }, { status: 400, headers: cors });
+  const login = (body.login ?? "").trim().toLowerCase();
+  const password = body.password ?? "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login)) return Response.json({ error: "Введите корректный email для входа ученика" }, { status: 400, headers: cors });
+  if (password.length < 8 || password.length > 72) return Response.json({ error: "Задайте пароль от 8 до 72 символов" }, { status: 400, headers: cors });
   const notes = (body.notes ?? "").trim();
   if (notes.length > 2000) return Response.json({ error: "Примечание не должно превышать 2000 символов" }, { status: 400, headers: cors });
   const { data: created, error: createError } = await admin.auth.admin.createUser({
