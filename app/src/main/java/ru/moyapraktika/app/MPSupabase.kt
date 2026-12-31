@@ -264,7 +264,8 @@ object MPSupabase {
         frames: List<MPReportFrame>,
         assignmentId: String?,
         durationSeconds: Int,
-        startedAtMillis: Long
+        startedAtMillis: Long,
+        studentComment: String
     ): MPPracticeReport = withContext(Dispatchers.IO) {
         require(audioFile.isFile && audioFile.length() > 0) { "Аудиозапись не найдена или пуста." }
         require(durationSeconds >= 0) { "Длительность указана неверно." }
@@ -288,7 +289,8 @@ object MPSupabase {
                 "POST", "/rest/v1/practice_reports",
                 JSONObject().put("session_id", sessionId).put("student_id", studentId)
                     .put("report_mode", if (frames.isEmpty()) "audio" else "audio_photos")
-                    .put("audio_storage_path", audioPath).put("duration_seconds", durationSeconds),
+                    .put("audio_storage_path", audioPath).put("duration_seconds", durationSeconds)
+                    .put("student_comment", studentComment.trim().takeIf { it.isNotBlank() } ?: JSONObject.NULL),
                 s.accessToken, "return=representation"
             ).getJSONObject(0)
             val reportId = report.getString("id")
@@ -333,7 +335,7 @@ object MPSupabase {
 
     suspend fun practiceReports(s: MPSession): JSONArray = withContext(Dispatchers.IO) {
         val filter = if (s.role == "teacher") "teacher_id" else "user_id"
-        request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,created_at,practice_sessions(started_at),students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
+        request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,student_comment,created_at,practice_sessions(started_at),students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
     }
 
     suspend fun signedReportFileUrl(s: MPSession, path: String): String = signedVideoUrl(s, path)
