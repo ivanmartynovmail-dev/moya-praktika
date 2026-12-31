@@ -591,12 +591,12 @@ fun AppEntry() {
                         try {
                             val activeEdit = editingAssignment
                             val deadline = assignmentDueDate.trim().takeIf { it.isNotBlank() }
-                            if (deadline != null && !deadline.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
-                                error("Укажите срок в формате ГГГГ-ММ-ДД")
-                                 busy = false
+                            val validDeadline = deadline == null || runCatching { LocalDate.parse(deadline); true }.getOrDefault(false)
+                            if (!validDeadline) {
+                                error("Укажите корректную дату в формате ГГГГ-ММ-ДД.")
+                                busy = false
                                 return@launch
-                             }
-                             if (deadline != null) LocalDate.parse(deadline)
+                            }
                             if (activeEdit == null) {
                                 MPSupabase.createAssignment(session!!, assignmentStudent!!.id, assignmentTitle.trim(), assignmentDescription.trim(), deadline)
                              } else {
