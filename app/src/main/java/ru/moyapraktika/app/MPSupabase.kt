@@ -186,7 +186,7 @@ object MPSupabase {
                 "/rest/v1/assignment_completions?on_conflict=assignment_id",
                 body,
                 token = s.accessToken,
-                prefer = "resolution=merge-duplicates,return=minimal"
+                prefer = "resolution=ignore-duplicates,return=minimal"
             )
         } else {
             request("DELETE", "/rest/v1/assignment_completions?assignment_id=eq.$assignmentId&student_id=eq.$studentId", token = s.accessToken)
