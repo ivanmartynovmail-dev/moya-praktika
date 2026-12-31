@@ -42,6 +42,7 @@ internal fun PracticeReportRecordingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { ContextCompat.getMainExecutor(context) }
     var mode by remember { mutableStateOf("audio_photos") }
+    var selectedMinutes by remember { mutableIntStateOf(plannedMinutes.coerceIn(listOf(10, 15, 20, 30))) }
     var audioGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
@@ -109,7 +110,7 @@ internal fun PracticeReportRecordingScreen(
             while (recording) {
                 delay(1000)
                 seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
-                if (seconds >= plannedMinutes * 60) stopAndFinish()
+                if (seconds >= selectedMinutes * 60) stopAndFinish()
             }
         }
     }
@@ -145,7 +146,13 @@ internal fun PracticeReportRecordingScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TextButton(onClick = { if (recording) stopAndFinish() else onBack() }) { Text("← Назад") }
         Text("Отчёт о занятии", style = MaterialTheme.typography.headlineSmall)
-        Text("Выберите, что отправить преподавателю.")
+        Text("Выберите длительность практики и формат отчёта.")
+        Text("Продолжительность занятия", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(10, 15, 20, 30).forEach { minutes ->
+                FilterChip(selected = selectedMinutes == minutes, onClick = { if (!recording) selectedMinutes = minutes }, label = { Text("$minutes мин") }, enabled = !recording, modifier = Modifier.weight(1f))
+            }
+        }
         Button(
             onClick = {
                 if (!audioGranted || (mode == "audio_photos" && !cameraGranted)) {
@@ -213,7 +220,7 @@ internal fun PracticeReportRecordingScreen(
                 Icon(Icons.Default.Mic, null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(if (recording) "Идёт запись" else "Готово к записи", style = MaterialTheme.typography.titleLarge)
                 Text(String.format("%02d:%02d", seconds / 60, seconds % 60), style = MaterialTheme.typography.displaySmall)
-                Text("План: $plannedMinutes минут · фотокадров: ${frames.size}", style = MaterialTheme.typography.bodySmall)
+                Text("План: $selectedMinutes минут · фотокадров: ${frames.size}", style = MaterialTheme.typography.bodySmall)
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
