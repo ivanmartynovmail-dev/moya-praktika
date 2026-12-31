@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
 import androidx.camera.core.ImageCapture.OutputFileOptions
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.foundation.layout.*
@@ -20,11 +21,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.camera.view.PreviewView
 import kotlinx.coroutines.delay
 import java.io.File
+import kotlin.random.Random
 
 @Composable
 internal fun PracticeReportRecordingScreen(
@@ -39,6 +43,7 @@ internal fun PracticeReportRecordingScreen(
     var audioGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    val previewView = remember { PreviewView(context) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var audioFile by remember { mutableStateOf<File?>(null) }
     val frames = remember { mutableStateListOf<MPReportFrame>() }
@@ -64,9 +69,10 @@ internal fun PracticeReportRecordingScreen(
             future.addListener({
                 runCatching {
                     val provider = future.get()
+                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                     val capture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
                     provider.unbindAll()
-                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, capture)
+                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, capture)
                     imageCapture = capture
                 }.onFailure { error = "Не удалось подключить фронтальную камеру: ${it.localizedMessage}" }
             }, executor)
@@ -95,25 +101,33 @@ internal fun PracticeReportRecordingScreen(
         }
     }
 
-    LaunchedEffect(recording, mode) {
+    LaunchedEffect(recording) {
         if (recording) {
             while (recording) {
                 delay(1000)
                 seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
-                if (mode == "audio_photos" && seconds > 0 && seconds % 15 == 0) {
-                    val capture = imageCapture
-                    if (capture != null) {
-                        val dir = File(context.filesDir, "practice_reports").apply { mkdirs() }
-                        val frameFile = File(dir, "frame_${System.currentTimeMillis()}.jpg")
-                        capture.takePicture(OutputFileOptions.Builder(frameFile).build(), executor, object : ImageCapture.OnImageSavedCallback {
-                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                frames.add(MPReportFrame(frameFile, seconds))
-                            }
-                            override fun onError(exception: ImageCaptureException) { error = "Не удалось сделать фотокадр: ${exception.message}" }
-                        })
-                    }
-                }
                 if (seconds >= plannedMinutes * 60) stopAndFinish()
+            }
+        }
+    }
+
+    // Frames are captured at variable intervals (10–20 seconds), not on a visible fixed cadence.
+    LaunchedEffect(recording, mode, imageCapture) {
+        if (recording && mode == "audio_photos") {
+            while (recording) {
+                delay(Random.nextLong(10_000L, 20_001L))
+                val capture = imageCapture ?: continue
+                val capturedAt = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
+                val dir = File(context.filesDir, "practice_reports").apply { mkdirs() }
+                val frameFile = File(dir, "frame_${System.currentTimeMillis()}.jpg")
+                capture.takePicture(OutputFileOptions.Builder(frameFile).build(), executor, object : ImageCapture.OnImageSavedCallback {
+                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                        frames.add(MPReportFrame(frameFile, capturedAt))
+                    }
+                    override fun onError(exception: ImageCaptureException) {
+                        error = "Не удалось сделать фотокадр: ${exception.message}"
+                    }
+                })
             }
         }
     }
@@ -135,7 +149,7 @@ internal fun PracticeReportRecordingScreen(
                     RadioButton(selected = mode == "audio_photos", onClick = { if (!recording) mode = "audio_photos" })
                     Column(Modifier.weight(1f)) {
                         Text("Аудио + фотокадры", style = MaterialTheme.typography.titleMedium)
-                        Text("Полная запись звука и снимок фронтальной камеры каждые 15 секунд.", style = MaterialTheme.typography.bodySmall)
+                        Text("Полная запись звука и фотокадры фронтальной камеры через меняющиеся интервалы. Камера видна во время записи.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -144,6 +158,15 @@ internal fun PracticeReportRecordingScreen(
                         Text("Только аудио", style = MaterialTheme.typography.titleMedium)
                         Text("Только звук, без включения камеры.", style = MaterialTheme.typography.bodySmall)
                     }
+                }
+            }
+        }
+        if (mode == "audio_photos" && cameraGranted) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Предпросмотр фронтальной камеры", style = MaterialTheme.typography.titleSmall)
+                    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(220.dp))
+                    Text("Во время занятия приложение делает фотокадры через случайные интервалы примерно 10–20 секунд.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
