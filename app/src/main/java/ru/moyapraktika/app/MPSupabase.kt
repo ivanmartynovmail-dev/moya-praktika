@@ -180,7 +180,7 @@ object MPSupabase {
             val body = JSONObject().put("assignment_id", assignmentId).put("student_id", studentId)
             request(
                 "POST",
-                "/rest/v1/assignment_completions?on_conflict=assignment_id",
+                "/rest/v1/assignment_completions?on_conflict=assignment_id%2Cstudent_id",
                 body,
                 token = s.accessToken,
                 prefer = "resolution=ignore-duplicates,return=minimal"
@@ -326,7 +326,7 @@ object MPSupabase {
 
     suspend fun practiceReports(s: MPSession): JSONArray = withContext(Dispatchers.IO) {
         val filter = if (s.role == "teacher") "teacher_id" else "user_id"
-        request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,created_at,students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
+        request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,created_at,practice_sessions(started_at),students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
     }
 
     suspend fun signedReportFileUrl(s: MPSession, path: String): String = signedVideoUrl(s, path)
