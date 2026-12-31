@@ -69,7 +69,7 @@ fun AppEntry() {
     var videoDurationSeconds by remember { mutableIntStateOf(0) }
     var videoAssignmentId by remember { mutableStateOf<String?>(null) }
     var videoUploading by remember { mutableStateOf(false) }
-    var videoUploadMessage by remember { mutableStateOf("") }
+    var videoUploadMessage by remember { mutableStateOf("") }\n    var reportAudioFile by remember { mutableStateOf<File?>(null) }\n    var reportFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }\n    var reportDurationSeconds by remember { mutableIntStateOf(0) }\n    var reportUploading by remember { mutableStateOf(false) }\n    var reportUploadMessage by remember { mutableStateOf("") }
 
     fun openVideo(video: MPVideo) {
         val activeSession = session ?: return
@@ -155,15 +155,43 @@ fun AppEntry() {
                     Text("Доступ выдаёт преподаватель. Если вы ученик, используйте полученные логин и пароль.", color = MPMuted, fontSize = 12.sp)
                 }
             } else if (page == "Запись") {
-                RecordingScreen(
+                PracticeReportRecordingScreen(
                     plannedMinutes = 20,
-                    onFinished = { path, duration ->
-                        videoPath = path
-                        videoDurationSeconds = duration
-                        videoUploadMessage = ""
-                        page = "Видео"
+                    onFinished = { audio, frames, duration ->
+                        reportAudioFile = audio
+                        reportFrames = frames
+                        reportDurationSeconds = duration
+                        reportUploadMessage = ""
+                        page = "Отчёт"
                     },
                     onBack = { page = "Главная"; videoAssignmentId = null }
+                )
+            } else if (page == "Отчёт") {
+                PracticeReportDoneScreen(
+                    audioFile = reportAudioFile,
+                    frames = reportFrames,
+                    durationSeconds = reportDurationSeconds,
+                    uploading = reportUploading,
+                    uploadMessage = reportUploadMessage,
+                    onUpload = {
+                        val activeSession = session
+                        val audio = reportAudioFile
+                        if (activeSession != null && audio != null) {
+                            scope.launch {
+                                reportUploading = true
+                                reportUploadMessage = ""
+                                try {
+                                    MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds)
+                                    reportUploadMessage = "Отчёт отправлен преподавателю."
+                                    refresh()
+                                } catch (e: Exception) {
+                                    reportUploadMessage = e.message ?: "Не удалось отправить отчёт."
+                                }
+                                reportUploading = false
+                            }
+                        }
+                    },
+                    onHome = { page = "Главная"; videoAssignmentId = null }
                 )
             } else if (page == "Видео") {
                 DoneScreen(
