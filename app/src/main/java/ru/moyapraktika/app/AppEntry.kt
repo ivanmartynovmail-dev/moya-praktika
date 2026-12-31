@@ -626,8 +626,11 @@ private fun AssignmentCard(
             Text(item.title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
              Text("Назначено: ${formatAssignmentCreatedAt(item.createdAt)}", color = MPMuted, fontSize = 11.sp)
              if (item.description.isNotBlank()) Text(item.description, color = MPMuted, fontSize = 13.sp)
-             item.dueDate?.let { due ->
-                 val status = assignmentDeadlineStatus(due)
+             if (item.dueDate == null) {
+                 Text("Срок не установлен", color = MPMuted, fontSize = 11.sp)
+             } else {
+                 val due = item.dueDate
+                 val status = if (item.completed) "Выполнено" else assignmentDeadlineStatus(due)
                  Text("Срок: ${formatAssignmentDate(due)} · $status", color = if (status.startsWith("Просрочено")) MaterialTheme.colorScheme.error else MPGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
              }
             if (onCompleted != null) {
