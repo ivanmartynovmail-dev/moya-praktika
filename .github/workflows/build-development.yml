@@ -6,6 +6,7 @@ on:
     branches:
       - v0.2-development
       - feature/audio-photo-reports
+      - design/student-dashboard-refresh
   pull_request:
     branches:
       - v0.2-development
