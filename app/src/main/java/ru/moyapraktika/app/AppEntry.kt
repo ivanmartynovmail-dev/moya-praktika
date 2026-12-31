@@ -100,7 +100,9 @@ fun AppEntry() {
                 if (s.role == "teacher") students = MPSupabase.students(s)
                 assignments = MPSupabase.assignments(s)
                 videos = MPSupabase.videos(s)
-                practiceReports = MPSupabase.practiceReports(s)
+                // Reports are an optional feature until the database migration is applied.
+                // A missing reports table must not block student, assignment, or video workflows.
+                practiceReports = runCatching { MPSupabase.practiceReports(s) }.getOrElse { JSONArray() }
             } catch (e: Exception) { error = e.message ?: "Не удалось загрузить данные" }
             busy = false
         }
