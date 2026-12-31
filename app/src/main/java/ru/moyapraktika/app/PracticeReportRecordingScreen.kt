@@ -35,7 +35,7 @@ import kotlin.random.Random
 @Composable
 internal fun PracticeReportRecordingScreen(
     plannedMinutes: Int,
-    onFinished: (File, List<MPReportFrame>, Int) -> Unit,
+    onFinished: (File, List<MPReportFrame>, Int, Long) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -74,7 +74,7 @@ internal fun PracticeReportRecordingScreen(
             recorder = null
             recording = false
             val file = audioFile
-            if (file != null && file.length() > 0) onFinished(file, frames.toList(), ((System.currentTimeMillis() - startedAt) / 1000).toInt())
+            if (file != null && file.length() > 0) onFinished(file, frames.toList(), ((System.currentTimeMillis() - startedAt) / 1000).toInt(), startedAt)
             else error = "Не удалось сохранить аудиозапись."
         } catch (e: Exception) {
             recording = false
