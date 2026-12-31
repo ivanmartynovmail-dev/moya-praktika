@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import java.io.File
+import java.io.File\nimport org.json.JSONArray
 
 private val MPGreen = Color(0xFF347B62)
 private val MPInk = Color(0xFF20352F)
@@ -44,7 +44,7 @@ fun AppEntry() {
     var page by remember { mutableStateOf("Главная") }
     var students by remember { mutableStateOf(emptyList<MPStudent>()) }
     var assignments by remember { mutableStateOf(emptyList<MPAssignment>()) }
-    var videos by remember { mutableStateOf(emptyList<MPVideo>()) }
+    var videos by remember { mutableStateOf(emptyList<MPVideo>()) }\n    var practiceReports by remember { mutableStateOf(JSONArray()) }
     var studentName by remember { mutableStateOf("") }
     var studentNotes by remember { mutableStateOf("") }
     var studentLogin by remember { mutableStateOf("") }
@@ -92,7 +92,7 @@ fun AppEntry() {
             try {
                 if (s.role == "teacher") students = MPSupabase.students(s)
                 assignments = MPSupabase.assignments(s)
-                videos = MPSupabase.videos(s)
+                videos = MPSupabase.videos(s)\n                practiceReports = MPSupabase.practiceReports(s)
             } catch (e: Exception) { error = e.message ?: "Не удалось загрузить данные" }
             busy = false
         }
@@ -259,11 +259,54 @@ fun AppEntry() {
                                 if (session!!.role == "teacher") {
                                     Text("Ученики: ${students.size}", color = MPInk, fontWeight = FontWeight.Bold)
                                     Button(onClick = { addStudent = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Добавить ученика") }
-                                    Button(onClick = { page = "Задания" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Assignment, null); Spacer(Modifier.width(8.dp)); Text("Назначить домашнее задание") }
+                                    Button(onClick = { page = "Задания" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Assignment, null); Spacer(Modifier.width(8.dp)); Text("Назначить домашнее задание") }\n                                    Button(onClick = { page = "Отчёты" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Headphones, null); Spacer(Modifier.width(8.dp)); Text("Отчёты о занятиях") }
                                 } else {
                                     Text("Мои задания", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                     if (assignments.isEmpty()) Text("Пока нет назначенных заданий.", color = MPMuted)
                                     assignments.forEach { AssignmentCard(it, false) }
+                                }
+                            }
+                            "Отчёты" -> {
+                                Text("Отчёты о занятиях", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                if (practiceReports.length() == 0) Text("Пока нет отправленных аудиоотчётов.", color = MPMuted)
+                                for (index in 0 until practiceReports.length()) {
+                                    val report = practiceReports.optJSONObject(index) ?: continue
+                                    val student = report.optJSONObject("students")?.optString("display_name").orEmpty()
+                                    val frames = report.optJSONArray("practice_report_frames") ?: JSONArray()
+                                    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (student.isNotBlank()) Text(student, color = MPGreen, fontWeight = FontWeight.Bold)
+                                            Text(if (report.optString("report_mode") == "audio_photos") "Аудио + фотокадры" else "Только аудио", color = MPInk, fontWeight = FontWeight.SemiBold)
+                                            Text(report.optString("created_at"), color = MPMuted, fontSize = 12.sp)
+                                            Text("Длительность: ${report.optInt("duration_seconds") / 60} мин ${report.optInt("duration_seconds") % 60} сек", color = MPMuted)
+                                            Button(onClick = {
+                                                val active = session
+                                                val path = report.optString("audio_storage_path")
+                                                if (active != null && path.isNotBlank()) scope.launch {
+                                                    runCatching {
+                                                        val uri = Uri.parse(MPSupabase.signedVideoUrl(active, path))
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/mp4"))
+                                                    }.onFailure { error = it.message ?: "Не удалось открыть аудиозапись." }
+                                                }
+                                            }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text("Слушать аудиозапись") }
+                                            if (frames.length() > 0) {
+                                                Text("Фотокадры (${frames.length()})", color = MPInk, fontWeight = FontWeight.SemiBold)
+                                                for (frameIndex in 0 until frames.length()) {
+                                                    val frame = frames.optJSONObject(frameIndex) ?: continue
+                                                    TextButton(onClick = {
+                                                        val active = session
+                                                        val path = frame.optString("storage_path")
+                                                        if (active != null && path.isNotBlank()) scope.launch {
+                                                            runCatching {
+                                                                val uri = Uri.parse(MPSupabase.signedVideoUrl(active, path))
+                                                                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/jpeg"))
+                                                            }.onFailure { error = it.message ?: "Не удалось открыть фотокадр." }
+                                                        }
+                                                    }) { Text("Кадр ${frame.optInt("captured_at_seconds") / 60}:${(frame.optInt("captured_at_seconds") % 60).toString().padStart(2, '0')}") }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             "Ученики" -> {
