@@ -124,6 +124,7 @@ internal fun ReportCard(
                     Text(if (report.optString("report_mode") == "audio_photos") "Аудио + фотокадры" else "Аудиозапись", style = MaterialTheme.typography.titleSmall)
                     Text("Отправлено: ${formatMoscowTime(sentAt)} МСК", color = Color.Gray, fontSize = 11.sp)
                     Text("Запись: ${formatMoscowTime(startedAt)} МСК · ${report.optInt("duration_seconds") / 60} мин ${report.optInt("duration_seconds") % 60} сек", color = Color.Gray, fontSize = 11.sp)
+                    if (report.optString("student_comment").isNotBlank()) Text("Комментарий ученика: ${report.optString("student_comment")}", color = Color(0xFF20352F), fontSize = 13.sp)
                     Text(if (expanded) "Нажмите, чтобы свернуть" else "Нажмите, чтобы открыть отчёт", color = Color(0xFF347B62), fontSize = 11.sp)
                 }
                 IconButton(onClick = { expanded = !expanded }) {
