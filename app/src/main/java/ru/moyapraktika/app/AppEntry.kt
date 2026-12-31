@@ -24,7 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import java.io.File\nimport org.json.JSONArray
+import java.io.File
+import org.json.JSONArray
 
 private val MPGreen = Color(0xFF347B62)
 private val MPInk = Color(0xFF20352F)
@@ -44,7 +45,8 @@ fun AppEntry() {
     var page by remember { mutableStateOf("Главная") }
     var students by remember { mutableStateOf(emptyList<MPStudent>()) }
     var assignments by remember { mutableStateOf(emptyList<MPAssignment>()) }
-    var videos by remember { mutableStateOf(emptyList<MPVideo>()) }\n    var practiceReports by remember { mutableStateOf(JSONArray()) }
+    var videos by remember { mutableStateOf(emptyList<MPVideo>()) }
+    var practiceReports by remember { mutableStateOf(JSONArray()) }
     var studentName by remember { mutableStateOf("") }
     var studentNotes by remember { mutableStateOf("") }
     var studentLogin by remember { mutableStateOf("") }
@@ -69,7 +71,12 @@ fun AppEntry() {
     var videoDurationSeconds by remember { mutableIntStateOf(0) }
     var videoAssignmentId by remember { mutableStateOf<String?>(null) }
     var videoUploading by remember { mutableStateOf(false) }
-    var videoUploadMessage by remember { mutableStateOf("") }\n    var reportAudioFile by remember { mutableStateOf<File?>(null) }\n    var reportFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }\n    var reportDurationSeconds by remember { mutableIntStateOf(0) }\n    var reportUploading by remember { mutableStateOf(false) }\n    var reportUploadMessage by remember { mutableStateOf("") }
+    var videoUploadMessage by remember { mutableStateOf("") }
+    var reportAudioFile by remember { mutableStateOf<File?>(null) }
+    var reportFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }
+    var reportDurationSeconds by remember { mutableIntStateOf(0) }
+    var reportUploading by remember { mutableStateOf(false) }
+    var reportUploadMessage by remember { mutableStateOf("") }
 
     fun openVideo(video: MPVideo) {
         val activeSession = session ?: return
@@ -92,7 +99,8 @@ fun AppEntry() {
             try {
                 if (s.role == "teacher") students = MPSupabase.students(s)
                 assignments = MPSupabase.assignments(s)
-                videos = MPSupabase.videos(s)\n                practiceReports = MPSupabase.practiceReports(s)
+                videos = MPSupabase.videos(s)
+                practiceReports = MPSupabase.practiceReports(s)
             } catch (e: Exception) { error = e.message ?: "Не удалось загрузить данные" }
             busy = false
         }
@@ -259,7 +267,8 @@ fun AppEntry() {
                                 if (session!!.role == "teacher") {
                                     Text("Ученики: ${students.size}", color = MPInk, fontWeight = FontWeight.Bold)
                                     Button(onClick = { addStudent = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Добавить ученика") }
-                                    Button(onClick = { page = "Задания" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Assignment, null); Spacer(Modifier.width(8.dp)); Text("Назначить домашнее задание") }\n                                    Button(onClick = { page = "Отчёты" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Headphones, null); Spacer(Modifier.width(8.dp)); Text("Отчёты о занятиях") }
+                                    Button(onClick = { page = "Задания" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Assignment, null); Spacer(Modifier.width(8.dp)); Text("Назначить домашнее задание") }
+                                    Button(onClick = { page = "Отчёты" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Headphones, null); Spacer(Modifier.width(8.dp)); Text("Отчёты о занятиях") }
                                 } else {
                                     Text("Мои задания", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                     if (assignments.isEmpty()) Text("Пока нет назначенных заданий.", color = MPMuted)
