@@ -32,10 +32,10 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import org.json.JSONArray
 
-private val MPGreen = Color(0xFF347B62)
-private val MPInk = Color(0xFF20352F)
-private val MPPaper = Color(0xFFF6F7F2)
-private val MPMuted = Color(0xFF78857F)
+private val MPGreen = Color(0xFF247568)
+private val MPInk = Color(0xFF182B3A)
+private val MPPaper = Color(0xFFF4F6F9)
+private val MPMuted = Color(0xFF718096)
 
 @Composable
 fun AppEntry() {
@@ -280,51 +280,127 @@ fun AppEntry() {
                         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                         when (page) {
                             "Главная" -> {
-                                Text(if (session!!.role == "teacher") "Кабинет преподавателя" else "Твоя домашняя практика", color = MPInk, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MPInk)) {
-                                    Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                                        Text(if (session!!.role == "teacher") "УПРАВЛЕНИЕ ЗАНЯТИЯМИ" else "ВРЕМЯ ДЛЯ МУЗЫКИ", color = Color(0xFFB8D2C5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        Text(if (session!!.role == "teacher") "Ваши ученики и их задания" else "Каждый день — маленький шаг вперёд", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                        if (session!!.role == "student") {
-                                            Spacer(Modifier.height(12.dp))
-                                            Button(
-                                                onClick = { videoAssignmentId = null; page = "Запись" },
-                                                modifier = Modifier.fillMaxWidth().height(54.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFC857), contentColor = MPInk)
-                                            ) {
-                                                Icon(Icons.Default.MusicNote, null)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("Начать самостоятельную практику", fontWeight = FontWeight.Bold)
-                                            }
-                                            val totalPracticeMinutes = (0 until practiceReports.length()).sumOf { i ->
-                                                practiceReports.optJSONObject(i)?.optInt("duration_seconds")?.div(60) ?: 0
-                                            }
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                Surface(Modifier.weight(1f), color = Color(0xFF315448), shape = RoundedCornerShape(12.dp)) {
-                                                    Column(Modifier.padding(10.dp)) {
-                                                        Text("ЗАПИСЕЙ", color = Color(0xFFB8D2C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                        Text("${practiceReports.length()}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                                    }
+                                val isTeacher = session!!.role == "teacher"
+                                val totalPracticeMinutes = (0 until practiceReports.length()).sumOf { i ->
+                                    practiceReports.optJSONObject(i)?.optInt("duration_seconds")?.div(60) ?: 0
+                                }
+                                val completedCount = assignments.count { it.completed }
+                                val pendingCount = assignments.count { !it.completed }
+                                Text(
+                                    if (isTeacher) "Панель преподавателя" else "Добро пожаловать, ${session!!.displayName.substringBefore(" ").ifBlank { "музыкант" }}!",
+                                    color = MPInk, fontSize = 25.sp, fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (isTeacher) "Всё важное о занятиях — в одном месте." else "Каждое занятие приближает тебя к цели.",
+                                    color = MPMuted, fontSize = 14.sp
+                                )
+                                Card(
+                                    shape = RoundedCornerShape(26.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MPInk)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(20.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                            Text(
+                                                if (isTeacher) "ВАШ КЛАСС" else "ТВОЁ ВРЕМЯ ДЛЯ МУЗЫКИ",
+                                                color = Color(0xFFB8D7D0), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                letterSpacing = 1.2.sp
+                                            )
+                                            Text(
+                                                if (isTeacher) "Помогайте ученикам расти" else "Небольшая практика — большой результат",
+                                                color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 25.sp
+                                            )
+                                            Text(
+                                                if (isTeacher) "Ученики, задания и обратная связь" else "Запиши своё занятие и отслеживай прогресс",
+                                                color = Color(0xFFD4E2DF), fontSize = 12.sp
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            if (isTeacher) {
+                                                Button(
+                                                    onClick = { page = "Ученики" },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6F0E9), contentColor = MPInk)
+                                                ) { Icon(Icons.Default.Groups, null); Spacer(Modifier.width(7.dp)); Text("Мои ученики", fontWeight = FontWeight.Bold) }
+                                            } else {
+                                                Button(
+                                                    onClick = { videoAssignmentId = null; page = "Запись" },
+                                                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD166), contentColor = MPInk)
+                                                ) {
+                                                    Icon(Icons.Default.MusicNote, null)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Начать практику", fontWeight = FontWeight.Bold)
                                                 }
-                                                Surface(Modifier.weight(1f), color = Color(0xFF315448), shape = RoundedCornerShape(12.dp)) {
-                                                    Column(Modifier.padding(10.dp)) {
-                                                        Text("МИНУТ ПРАКТИКИ", color = Color(0xFFB8D2C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                        Text("$totalPracticeMinutes", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
                                             }
-                                            TextButton(onClick = { page = "Отчёты" }) { Text("Мои записи и отзывы преподавателя", color = Color.White) }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(20.dp),
+                                            color = Color(0xFF294B53),
+                                            modifier = Modifier.size(58.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    if (isTeacher) Icons.Default.School else Icons.Default.Piano,
+                                                    contentDescription = null, tint = Color(0xFFD6F0E9), modifier = Modifier.size(31.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                                if (session!!.role == "teacher") {
-                                    Text("Ученики: ${students.size}", color = MPInk, fontWeight = FontWeight.Bold)
-                                    Button(onClick = { addStudent = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Добавить ученика") }
-                                    Button(onClick = { page = "Задания" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Assignment, null); Spacer(Modifier.width(8.dp)); Text("Назначить домашнее задание") }
-                                    Button(onClick = { page = "Отчёты" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MPGreen)) { Icon(Icons.Default.Headphones, null); Spacer(Modifier.width(8.dp)); Text("Отчёты о занятиях") }
+                                if (isTeacher) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        DashboardMetricCard("УЧЕНИКИ", students.size.toString(), Icons.Default.Groups, Modifier.weight(1f))
+                                        DashboardMetricCard("ЗАДАНИЯ", assignments.size.toString(), Icons.Default.Assignment, Modifier.weight(1f))
+                                    }
+                                    Text("Быстрые действия", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    DashboardActionCard("Добавить ученика", "Создать личный кабинет", Icons.Default.PersonAdd) { addStudent = true }
+                                    DashboardActionCard("Домашние задания", "Назначить или изменить задание", Icons.Default.Assignment) { page = "Задания" }
+                                    DashboardActionCard("Отчёты учеников", "Посмотреть записи и оставить отзыв", Icons.Default.Headphones) { page = "Отчёты" }
                                 } else {
-                                    Text("Мои задания", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                    if (assignments.isEmpty()) Text("Пока нет назначенных заданий.", color = MPMuted)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        DashboardMetricCard("ЗАПИСИ", practiceReports.length().toString(), Icons.Default.GraphicEq, Modifier.weight(1f))
+                                        DashboardMetricCard("МИНУТЫ", totalPracticeMinutes.toString(), Icons.Default.Timer, Modifier.weight(1f))
+                                    }
+                                    Card(
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                                    ) {
+                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Твой прогресс", color = MPInk, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                                Surface(color = Color(0xFFE7F4F0), shape = RoundedCornerShape(20.dp)) {
+                                                    Text("Всё получится", color = MPGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                                }
+                                            }
+                                            Text(
+                                                if (practiceReports.isEmpty) "Начни с первой записи — здесь будет собираться история твоих занятий."
+                                                else "Уже отправлено ${practiceReports.length()} записей. Продолжай заниматься регулярно!",
+                                                color = MPMuted, fontSize = 13.sp
+                                            )
+                                            TextButton(onClick = { page = "Отчёты" }, contentPadding = PaddingValues(0.dp)) {
+                                                Text("Мои записи и отзывы", color = MPGreen, fontWeight = FontWeight.Bold)
+                                                Icon(Icons.Default.ChevronRight, null, tint = MPGreen)
+                                            }
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Мои задания", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                        if (assignments.isNotEmpty()) Text("$pendingCount осталось · $completedCount готово", color = MPMuted, fontSize = 11.sp)
+                                    }
+                                    if (assignments.isEmpty()) {
+                                        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Icon(Icons.Default.AutoAwesome, null, tint = MPGreen, modifier = Modifier.size(28.dp))
+                                                Spacer(Modifier.height(7.dp))
+                                                Text("Пока нет заданий", color = MPInk, fontWeight = FontWeight.Bold)
+                                                Text("Можешь начать самостоятельную практику прямо сейчас.", color = MPMuted, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
                                     assignments.forEach { assignment ->
                                         AssignmentCard(
                                             assignment,
@@ -625,6 +701,43 @@ fun AppEntry() {
                 }) { Text("Назначить") }
             },
             dismissButton = { TextButton(onClick = { assignmentStudent = null; editingAssignment = null }) { Text("Отмена") } })
+    }
+}
+
+
+@Composable
+private fun DashboardMetricCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFE8F3F0), modifier = Modifier.size(38.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MPGreen, modifier = Modifier.size(20.dp)) }
+            }
+            Column {
+                Text(label, color = MPMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                Text(value, color = MPInk, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardActionCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFE8F3F0), modifier = Modifier.size(42.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MPGreen) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(subtitle, color = MPMuted, fontSize = 11.sp)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = MPMuted)
+        }
     }
 }
 
