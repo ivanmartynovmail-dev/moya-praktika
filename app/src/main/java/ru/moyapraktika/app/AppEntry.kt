@@ -162,7 +162,7 @@ fun AppEntry() {
                         scope.launch {
                             busy = true; error = ""
                             try { session = MPSupabase.signIn(context, email, password); page = "Главная" }
-                            catch (e: Exception) { val message = e.message.orEmpty(); val normalized = message.lowercase(); error = if (normalized.contains("invalid login credentials") || normalized.contains("invalid_credentials") || normalized.contains("invalid email or password") || normalized.contains("email or password")) "Неверный логин или пароль" else message.ifBlank { "Не удалось войти. Проверьте подключение." } }
+                            catch (e: Exception) { val message = e.message.orEmpty(); val normalized = message.lowercase(); error = if (normalized.contains("invalid") || normalized.contains("credential") || normalized.contains("password") || normalized.contains("unauthorized") || normalized.contains("401") || normalized.contains("status 400") || normalized.contains("http 400")) "Неверный логин или пароль" else message.ifBlank { "Не удалось войти. Проверьте подключение." } }
                             busy = false
                         }
                     }, enabled = !busy && email.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp)) {
