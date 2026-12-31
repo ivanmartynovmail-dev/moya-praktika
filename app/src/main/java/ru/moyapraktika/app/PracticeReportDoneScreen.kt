@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -16,6 +20,8 @@ internal fun PracticeReportDoneScreen(
     durationSeconds: Int,
     uploading: Boolean,
     uploadMessage: String,
+    studentComment: String,
+    onCommentChange: (String) -> Unit,
     onUpload: () -> Unit,
     onHome: () -> Unit
 ) {
@@ -24,6 +30,16 @@ internal fun PracticeReportDoneScreen(
         Text("Аудиозапись: ${if (audioFile?.exists() == true) "готова" else "не найдена"}")
         Text("Длительность: ${durationSeconds / 60} мин ${durationSeconds % 60} сек")
         Text("Фотокадров: ${frames.size}")
+        OutlinedTextField(
+            value = studentComment,
+            onValueChange = onCommentChange,
+            label = { Text("Комментарий к занятию") },
+            placeholder = { Text("Что получилось, над чем работал, какие есть вопросы…") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 5,
+            enabled = !uploading && uploadMessage != "Отчёт отправлен преподавателю."
+        )
         Card(shape = RoundedCornerShape(16.dp)) {
             Text("Отправится полная аудиозапись${if (frames.isEmpty()) "." else " и ${frames.size} фотокадров с отметками времени."}", Modifier.padding(16.dp))
         }
