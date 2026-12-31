@@ -305,30 +305,45 @@ fun AppEntry() {
                                 }
                             }
                             "Отчёты" -> {
-                                Text("Отчёты о занятиях", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                                if (practiceReportsError.isNotBlank()) Text("Не удалось загрузить отчёты: $practiceReportsError", color = MaterialTheme.colorScheme.error)
+                                Text("Отчёты и история занятий", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("Аудиозаписи и фотокадры", color = MPGreen, fontWeight = FontWeight.SemiBold)
+                                if (practiceReportsError.isNotBlank()) Text("Не удалось загрузить аудиоотчёты: $practiceReportsError", color = MaterialTheme.colorScheme.error)
                                 if (practiceReports.length() == 0 && practiceReportsError.isBlank()) Text("Пока нет отправленных аудиоотчётов.", color = MPMuted)
                                 for (index in 0 until practiceReports.length()) {
                                     val report = practiceReports.optJSONObject(index) ?: continue
-                                    ReportCard(
-                                        report = report,
-                                        session = session!!,
-                                        onDelete = {
-                                            val active = session
-                                            val reportId = report.optString("id")
-                                            if (active != null && reportId.isNotBlank()) scope.launch {
-                                                busy = true
-                                                try {
-                                                    MPSupabase.deletePracticeReport(active, reportId)
-                                                    practiceReports = MPSupabase.practiceReports(active)
-                                                } catch (e: Exception) {
-                                                    error = e.message ?: "Не удалось удалить отчёт."
-                                                }
-                                                busy = false
-                                            }
+                                    ReportCard(report = report, session = session!!, onDelete = {
+                                        val active = session
+                                        val reportId = report.optString("id")
+                                        if (active != null && reportId.isNotBlank()) scope.launch {
+                                            busy = true
+                                            try {
+                                                MPSupabase.deletePracticeReport(active, reportId)
+                                                practiceReports = MPSupabase.practiceReports(active)
+                                            } catch (e: Exception) { error = e.message ?: "Не удалось удалить отчёт." }
+                                            busy = false
                                         }
-                                    )
+                                    })
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                Text("Видеоотчёты", color = MPGreen, fontWeight = FontWeight.SemiBold)
+                                VideosListScreen(
+                                    videos = videos,
+                                    isTeacher = session!!.role == "teacher",
+                                    modifier = Modifier.fillMaxWidth(),
+                                    loading = busy,
+                                    errorMessage = error,
+                                    onBack = {},
+                                    onOpen = { video -> openVideo(video) },
+                                    onComment = { video, text, onSuccess ->
+                                        scope.launch {
+                                            busy = true
+                                            error = ""
+                                            try { MPSupabase.addVideoComment(session!!, video.id, text); onSuccess(); videos = MPSupabase.videos(session!!) }
+                                            catch (e: Exception) { error = e.message ?: "Не удалось отправить комментарий" }
+                                            busy = false
+                                        }
+                                    }
+                                )
                             }
                             "Ученики" -> {
                                 Text("Мои ученики", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -397,23 +412,6 @@ fun AppEntry() {
                                     }
                                 }
                             }
-                            "Видеоотчёты" -> VideosListScreen(
-                                videos = videos,
-                                isTeacher = true,
-                                loading = busy,
-                                errorMessage = error,
-                                onBack = { page = "Главная" },
-                                onOpen = { video -> openVideo(video) },
-                                onComment = { video, text, onSuccess ->
-                                    scope.launch {
-                                        busy = true
-                                        error = ""
-                                        try { MPSupabase.addVideoComment(session!!, video.id, text); onSuccess(); refresh() }
-                                        catch (e: Exception) { error = e.message ?: "Не удалось отправить комментарий" }
-                                        busy = false
-                                    }
-                                }
-                            )
                             else -> Text("Выберите раздел", color = MPInk)
                         }
                         if (busy) CircularProgressIndicator(color = MPGreen, modifier = Modifier.align(Alignment.CenterHorizontally))
