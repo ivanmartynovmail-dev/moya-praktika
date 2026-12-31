@@ -2,6 +2,12 @@ name: Deploy Supabase Edge Function
 
 on:
   workflow_dispatch:
+    inputs:
+      project_ref:
+        description: "Supabase project reference to deploy to"
+        required: true
+        default: "dcrqjkupcmfmkozwexjn"
+        type: string
   push:
     branches:
       - v0.2-development
@@ -28,9 +34,10 @@ jobs:
       - name: Deploy Edge Functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ inputs.project_ref || 'frmgkchcqywywrexnhmo' }}
         run: |
-          supabase functions deploy create-student --project-ref frmgkchcqywywrexnhmo --yes
-          supabase functions deploy update-student --project-ref frmgkchcqywywrexnhmo --yes
-          supabase functions deploy delete-student --project-ref frmgkchcqywywrexnhmo --yes
-          supabase functions deploy list-students --project-ref frmgkchcqywywrexnhmo --yes
-          supabase functions deploy bootstrap-teacher --project-ref frmgkchcqywywrexnhmo --yes
+          supabase functions deploy create-student --project-ref "$PROJECT_REF" --yes
+          supabase functions deploy update-student --project-ref "$PROJECT_REF" --yes
+          supabase functions deploy delete-student --project-ref "$PROJECT_REF" --yes
+          supabase functions deploy list-students --project-ref "$PROJECT_REF" --yes
+          supabase functions deploy bootstrap-teacher --project-ref "$PROJECT_REF" --yes
