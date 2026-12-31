@@ -27,6 +27,7 @@ data class MPAssignment(
     val studentName: String,
     val title: String,
     val description: String,
+    val createdAt: String,
     val dueDate: String?,
     val completed: Boolean
 )
@@ -145,16 +146,17 @@ object MPSupabase {
 
     suspend fun assignments(s: MPSession): List<MPAssignment> = withContext(Dispatchers.IO) {
         val query = if (s.role == "teacher")
-            "/rest/v1/assignments?select=id,student_id,title,description,due_date,students(display_name),assignment_completions(completed_at)&teacher_id=eq.${s.userId}&is_active=eq.true&order=created_at.desc"
+            "/rest/v1/assignments?select=id,student_id,title,description,created_at,due_date,students(display_name),assignment_completions(completed_at)&teacher_id=eq.${s.userId}&is_active=eq.true&order=created_at.desc"
         else
-            "/rest/v1/assignments?select=id,student_id,title,description,due_date,students(display_name),assignment_completions(completed_at)&is_active=eq.true&order=created_at.desc"
+            "/rest/v1/assignments?select=id,student_id,title,description,created_at,due_date,students(display_name),assignment_completions(completed_at)&is_active=eq.true&order=created_at.desc"
         val arr = request("GET", query, token = s.accessToken)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i); val st = o.optJSONObject("students")
             val completions = o.optJSONArray("assignment_completions")
             MPAssignment(
                 o.getString("id"), o.getString("student_id"), st?.optString("display_name") ?: "",
-                o.getString("title"), o.optString("description"), o.optString("due_date").takeIf { it.isNotBlank() },
+                o.getString("title"), o.optString("description"), o.optString("created_at"),
+                o.optString("due_date").takeIf { it.isNotBlank() },
                 completions != null && completions.length() > 0
             )
         }
@@ -166,8 +168,9 @@ object MPSupabase {
         request("POST", "/rest/v1/assignments", body, token = s.accessToken, prefer = "return=representation")
     }
 
-    suspend fun updateAssignment(s: MPSession, assignmentId: String, title: String, description: String) = withContext(Dispatchers.IO) {
+    suspend fun updateAssignment(s: MPSession, assignmentId: String, title: String, description: String, dueDate: String?) = withContext(Dispatchers.IO) {
         val body = JSONObject().put("title", title).put("description", description)
+            .put("due_date", dueDate?.takeIf { it.isNotBlank() }?.let { it } ?: JSONObject.NULL)
         request("PATCH", "/rest/v1/assignments?id=eq.$assignmentId", body, token = s.accessToken)
     }
 
@@ -180,10 +183,10 @@ object MPSupabase {
             val body = JSONObject().put("assignment_id", assignmentId).put("student_id", studentId)
             request(
                 "POST",
-                "/rest/v1/assignment_completions?on_conflict=assignment_id%2Cstudent_id",
+                "/rest/v1/assignment_completions?on_conflict=assignment_id",
                 body,
                 token = s.accessToken,
-                prefer = "resolution=ignore-duplicates,return=minimal"
+                prefer = "resolution=merge-duplicates,return=minimal"
             )
         } else {
             request("DELETE", "/rest/v1/assignment_completions?assignment_id=eq.$assignmentId&student_id=eq.$studentId", token = s.accessToken)
