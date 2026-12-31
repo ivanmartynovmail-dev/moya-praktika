@@ -66,6 +66,43 @@ internal fun PracticeReportRecordingScreen(
     }
 
     LaunchedEffect(mode, cameraGranted) {
+        Button(
+            onClick = {
+                if (!audioGranted || (mode == "audio_photos" && !cameraGranted)) {
+                    val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                    if (mode == "audio_photos") permissions += Manifest.permission.CAMERA
+                    permissionLauncher.launch(permissions.toTypedArray())
+                    return@Button
+                }
+                if (!recording) {
+                    try {
+                        val dir = File(context.filesDir, "practice_reports").apply { mkdirs() }
+                        val file = File(dir, "audio_${System.currentTimeMillis()}.m4a")
+                        val audio = if (android.os.Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+                        audio.setAudioSource(MediaRecorder.AudioSource.MIC)
+                        audio.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                        audio.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                        audio.setAudioEncodingBitRate(64000)
+                        audio.setAudioSamplingRate(22050)
+                        audio.setOutputFile(file.absolutePath)
+                        audio.prepare()
+                        audio.start()
+                        audioFile = file
+                        frames.clear()
+                        seconds = 0
+                        startedAt = System.currentTimeMillis()
+                        recorder = audio
+                        recording = true
+                    } catch (e: Exception) { error = "Не удалось начать запись: ${e.localizedMessage}" }
+                } else stopAndFinish()
+            },
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            enabled = audioGranted && (mode == "audio" || (cameraGranted && imageCapture != null)) || recording
+        ) {
+            Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (recording) "Завершить занятие" else "Начать запись")
+        }
         if (mode == "audio_photos" && cameraGranted) {
             val future = ProcessCameraProvider.getInstance(context)
             future.addListener({
@@ -151,7 +188,7 @@ internal fun PracticeReportRecordingScreen(
                     RadioButton(selected = mode == "audio_photos", onClick = { if (!recording) mode = "audio_photos" })
                     Column(Modifier.weight(1f)) {
                         Text("Аудио + фотокадры", style = MaterialTheme.typography.titleMedium)
-                        Text("Полная запись звука и фотокадры фронтальной камеры через меняющиеся интервалы. Камера видна во время записи.", style = MaterialTheme.typography.bodySmall)
+                        Text("Записывается звук и делаются фотокадры фронтальной камерой.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -166,7 +203,6 @@ internal fun PracticeReportRecordingScreen(
         if (mode == "audio_photos" && cameraGranted) {
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Предпросмотр фронтальной камеры", style = MaterialTheme.typography.titleSmall)
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(220.dp))
                 }
             }
@@ -180,42 +216,6 @@ internal fun PracticeReportRecordingScreen(
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        Button(
-            onClick = {
-                if (!audioGranted || (mode == "audio_photos" && !cameraGranted)) {
-                    val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
-                    if (mode == "audio_photos") permissions += Manifest.permission.CAMERA
-                    permissionLauncher.launch(permissions.toTypedArray())
-                    return@Button
-                }
-                if (!recording) {
-                    try {
-                        val dir = File(context.filesDir, "practice_reports").apply { mkdirs() }
-                        val file = File(dir, "audio_${System.currentTimeMillis()}.m4a")
-                        val audio = if (android.os.Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
-                        audio.setAudioSource(MediaRecorder.AudioSource.MIC)
-                        audio.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                        audio.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                        audio.setAudioEncodingBitRate(64000)
-                        audio.setAudioSamplingRate(22050)
-                        audio.setOutputFile(file.absolutePath)
-                        audio.prepare()
-                        audio.start()
-                        audioFile = file
-                        frames.clear()
-                        seconds = 0
-                        startedAt = System.currentTimeMillis()
-                        recorder = audio
-                        recording = true
-                    } catch (e: Exception) { error = "Не удалось начать запись: ${e.localizedMessage}" }
-                } else stopAndFinish()
-            },
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            enabled = audioGranted && (mode == "audio" || (cameraGranted && imageCapture != null)) || recording
-        ) {
-            Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null)
-            Spacer(Modifier.width(8.dp))
-            Text(if (recording) "Завершить занятие" else "Начать запись")
-        }
+
     }
 }
