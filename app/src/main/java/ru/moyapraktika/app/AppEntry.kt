@@ -572,6 +572,8 @@ fun AppEntry() {
                     Text("Ученик: ${assignmentStudent!!.displayName}", color = MPMuted)
                     OutlinedTextField(value = assignmentTitle, onValueChange = { assignmentTitle = it }, label = { Text("Название задания") }, singleLine = true)
                     OutlinedTextField(value = assignmentDescription, onValueChange = { assignmentDescription = it }, label = { Text("Что нужно сделать") }, minLines = 2)
+                     OutlinedTextField(value = assignmentDueDate, onValueChange = { assignmentDueDate = it }, label = { Text("Срок выполнения (ГГГГ-ММ-ДД)") }, placeholder = { Text("2027-01-15") }, singleLine = true)
+                     Text("Оставьте поле пустым, если срок не ограничен.", color = MPMuted, fontSize = 11.sp)
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -580,13 +582,20 @@ fun AppEntry() {
                     scope.launch {
                         busy = true; error = ""
                         try {
-                            val activeEdit = editingAssignment
-                            if (activeEdit == null) {
-                                MPSupabase.createAssignment(session!!, assignmentStudent!!.id, assignmentTitle.trim(), assignmentDescription.trim(), null)
-                            } else {
-                                MPSupabase.updateAssignment(session!!, activeEdit.id, assignmentTitle.trim(), assignmentDescription.trim())
-                            }
-                            assignmentTitle = ""; assignmentDescription = ""; assignmentStudent = null; editingAssignment = null; refresh()
+                             val activeEdit = editingAssignment
+                             val deadline = assignmentDueDate.trim().takeIf { it.isNotBlank() }
+                             if (deadline != null && !deadline.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                                 error("Укажите срок в формате ГГГГ-ММ-ДД")
+                                 busy = false
+                                 return@launch
+                             }
+                             if (deadline != null) LocalDate.parse(deadline)
+                             if (activeEdit == null) {
+                                 MPSupabase.createAssignment(session!!, assignmentStudent!!.id, assignmentTitle.trim(), assignmentDescription.trim(), deadline)
+                             } else {
+                                 MPSupabase.updateAssignment(session!!, activeEdit.id, assignmentTitle.trim(), assignmentDescription.trim(), deadline)
+                             }
+                             assignmentTitle = ""; assignmentDescription = ""; assignmentDueDate = ""; assignmentStudent = null; editingAssignment = null; refresh()
                         } catch (e: Exception) { error = e.message ?: "Не удалось сохранить задание" }
                         busy = false
                     }
@@ -608,8 +617,12 @@ private fun AssignmentCard(
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(item.title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            if (showStudent && item.studentName.isNotBlank()) Text(item.studentName, color = MPGreen, fontSize = 12.sp)
-            if (item.description.isNotBlank()) Text(item.description, color = MPMuted, fontSize = 13.sp)
+             Text("Назначено: ${formatAssignmentCreatedAt(item.createdAt)}", color = MPMuted, fontSize = 11.sp)
+             if (item.description.isNotBlank()) Text(item.description, color = MPMuted, fontSize = 13.sp)
+             item.dueDate?.let { due ->
+                 val status = assignmentDeadlineStatus(due)
+                 Text("Срок: ${formatAssignmentDate(due)} · $status", color = if (status.startsWith("Просрочено")) MaterialTheme.colorScheme.error else MPGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+             }
             if (item.dueDate != null) Text("Срок: ${item.dueDate}", color = MPMuted, fontSize = 11.sp)
             if (onCompleted != null) {
                 Column {
@@ -687,3 +700,23 @@ private fun VideosListScreen(
         }
     }
 }
+
+private fun formatAssignmentCreatedAt(value: String): String = runCatching {
+    DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm").withZone(ZoneId.of("Europe/Moscow")).format(Instant.parse(value)) + " МСК"
+}.getOrDefault(value)
+
+private fun formatAssignmentDate(value: String): String = runCatching {
+    LocalDate.parse(value).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+}.getOrDefault(value)
+
+private fun assignmentDeadlineStatus(value: String): String = runCatching {
+    val today = LocalDate.now(ZoneId.of("Europe/Moscow"))
+    val days = ChronoUnit.DAYS.between(today, LocalDate.parse(value))
+    when {
+        days < 0 -> "Просрочено на ${-days} дн."
+        days == 0L -> "Срок сегодня"
+        days == 1L -> "Остался 1 день"
+        else -> "Осталось ${days} дн."
+    }
+}.getOrDefault("Срок указан")
+
