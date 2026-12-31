@@ -3,6 +3,8 @@ package ru.moyapraktika.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -99,7 +101,7 @@ private fun MoyaPraktikaApp() {
                 AppPage.STATS -> StatsScreen(videoDirectory = videoDirectory, onBack = { page = AppPage.HOME })
                 AppPage.RECORD -> RecordingScreen(
                     plannedMinutes = plannedMinutes,
-                    onFinished = { path ->
+                    onFinished = { path, _ ->
                         lastVideo = path
                         page = AppPage.DONE
                     },
@@ -278,7 +280,7 @@ private fun TaskRow(title: String, time: String) {
 @Composable
 internal fun RecordingScreen(
     plannedMinutes: Int,
-    onFinished: (String?) -> Unit,
+    onFinished: (String?, Int) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -303,6 +305,7 @@ internal fun RecordingScreen(
     var started by remember { mutableStateOf(false) }
     var secondsLeft by remember { mutableIntStateOf(plannedMinutes * 60) }
     var outputPath by remember { mutableStateOf<String?>(null) }
+    var recordingStartedAtMillis by remember { mutableLongStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
     var showStopConfirm by remember { mutableStateOf(false) }
 
@@ -353,7 +356,7 @@ internal fun RecordingScreen(
                                 it.setSurfaceProvider(previewView.surfaceProvider)
                             }
                             val recorder = Recorder.Builder()
-                                .setQualitySelector(QualitySelector.from(Quality.HD))
+                                .setQualitySelector(QualitySelector.from(Quality.SD))
                                 .build()
                             val capture = VideoCapture.withOutput(recorder)
                             videoCapture = capture
@@ -405,16 +408,20 @@ internal fun RecordingScreen(
                         .start(executor) { event ->
                             when (event) {
                                 is VideoRecordEvent.Start -> {
+                                    recordingStartedAtMillis = System.currentTimeMillis()
                                     isRecording = true
                                     started = true
                                 }
                                 is VideoRecordEvent.Finalize -> {
                                     isRecording = false
+                                    val durationSeconds = if (recordingStartedAtMillis > 0) {
+                                        ((System.currentTimeMillis() - recordingStartedAtMillis) / 1000).coerceAtLeast(0).toInt()
+                                    } else 0
                                     if (event.hasError()) {
                                         error = "Ошибка сохранения видео: ${event.error}"
-                                        onFinished(null)
+                                        onFinished(null, 0)
                                     } else {
-                                        onFinished(outputPath)
+                                        onFinished(outputPath, durationSeconds)
                                     }
                                 }
                             }
@@ -460,23 +467,57 @@ internal fun RecordingScreen(
 }
 
 @Composable
-internal fun DoneScreen(path: String?, onHome: () -> Unit, onHistory: () -> Unit) {
+internal fun DoneScreen(
+    path: String?,
+    onHome: () -> Unit,
+    onHistory: () -> Unit,
+    onUpload: (() -> Unit)? = null,
+    uploading: Boolean = false,
+    uploadMessage: String = ""
+) {
+    var preview by remember(path) { mutableStateOf<VideoView?>(null) }
+    DisposableEffect(path) {
+        onDispose { preview?.stopPlayback() }
+    }
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(Icons.Default.CameraAlt, null, tint = Accent, modifier = Modifier.size(54.dp))
-        Spacer(Modifier.height(18.dp))
         Text("Занятие завершено", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.height(8.dp))
         Text(
             if (path != null) "Видеозапись сохранена на устройстве." else "Не удалось подтвердить сохранение видео.",
             color = Color.Gray
         )
-        Spacer(Modifier.height(8.dp))
-        Text("Отправка преподавателю появится после подключения серверной части.", fontSize = 12.sp, color = Color.Gray)
-        Spacer(Modifier.height(24.dp))
+        if (path != null) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(240.dp),
+                factory = { viewContext ->
+                    VideoView(viewContext).also { view ->
+                        preview = view
+                        view.setMediaController(MediaController(viewContext))
+                        view.setVideoPath(path)
+                    }
+                }
+            )
+        }
+        if (onUpload != null) {
+            Button(
+                onClick = onUpload,
+                enabled = path != null && !uploading && uploadMessage != "Видео отправлено преподавателю.",
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (uploading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White)
+                else Text(if (uploadMessage == "Видео отправлено преподавателю.") "Видео отправлено" else "Отправить преподавателю")
+            }
+            if (uploadMessage.isNotBlank()) {
+                Text(
+                    uploadMessage,
+                    color = if (uploadMessage == "Видео отправлено преподавателю.") Accent else MaterialTheme.colorScheme.error
+                )
+            }
+        }
         Button(onClick = onHome, modifier = Modifier.fillMaxWidth()) { Text("На главный экран") }
         OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) { Text("История занятий") }
     }

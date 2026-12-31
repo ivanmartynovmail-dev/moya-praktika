@@ -5,6 +5,12 @@ on:
   push:
     branches:
       - v0.2-development
+  pull_request:
+    branches:
+      - v0.2-development
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -28,6 +34,17 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check supabase/functions/bootstrap-teacher/index.ts
+          deno check supabase/functions/create-student/index.ts
+          deno check supabase/functions/delete-student/index.ts
+          deno check supabase/functions/list-students/index.ts
+          deno check supabase/functions/update-student/index.ts
       - name: Build APK
         run: gradle assembleDebug
       - name: Upload APK
