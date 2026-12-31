@@ -305,6 +305,25 @@ object MPSupabase {
         }
     }
 
+    suspend fun deletePracticeReport(s: MPSession, reportId: String) = withContext(Dispatchers.IO) {
+        require(s.role == "teacher") { "Удалять отчёты может только преподаватель." }
+        val rows = request(
+            "GET",
+            "/rest/v1/practice_reports?select=audio_storage_path,practice_report_frames(storage_path)&id=eq.$reportId",
+            token = s.accessToken
+        )
+        require(rows.length() == 1) { "Отчёт не найден или уже удалён." }
+        val report = rows.getJSONObject(0)
+        val paths = mutableListOf<String>()
+        report.optString("audio_storage_path").takeIf { it.isNotBlank() }?.let(paths::add)
+        val frames = report.optJSONArray("practice_report_frames") ?: JSONArray()
+        for (i in 0 until frames.length()) {
+            frames.optJSONObject(i)?.optString("storage_path")?.takeIf { it.isNotBlank() }?.let(paths::add)
+        }
+        paths.forEach { path -> storageRequest("DELETE", path, s.accessToken) }
+        request("DELETE", "/rest/v1/practice_reports?id=eq.$reportId", token = s.accessToken)
+    }
+
     suspend fun practiceReports(s: MPSession): JSONArray = withContext(Dispatchers.IO) {
         val filter = if (s.role == "teacher") "teacher_id" else "user_id"
         request("GET", "/rest/v1/practice_reports?select=id,report_mode,audio_storage_path,duration_seconds,created_at,students!inner(display_name,$filter),practice_report_frames(storage_path,captured_at_seconds)&students.$filter=eq.${s.userId}&order=created_at.desc", token = s.accessToken)
