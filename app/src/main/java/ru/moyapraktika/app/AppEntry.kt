@@ -617,7 +617,7 @@ private fun AssignmentCard(
                         Checkbox(checked = item.completed, onCheckedChange = { onCompleted(item) })
                         Text(if (item.completed) "Выполнено" else "Отметить выполнение", Modifier.weight(1f), color = MPMuted, fontSize = 12.sp)
                     }
-                    onRecord?.let { TextButton(onClick = { it(item) }, modifier = Modifier.align(Alignment.End)) { Text("Записать видео") } }
+                    onRecord?.let { TextButton(onClick = { it(item) }, modifier = Modifier.align(Alignment.End)) { Text("Записать отчёт о практике") } }
                 }
             } else if (item.completed) {
                 Text("Выполнено учеником", color = MPGreen, fontSize = 12.sp)
