@@ -76,6 +76,7 @@ fun AppEntry() {
     var reportAudioFile by remember { mutableStateOf<File?>(null) }
     var reportFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }
     var reportDurationSeconds by remember { mutableIntStateOf(0) }
+    var reportStartedAtMillis by remember { mutableLongStateOf(0L) }
     var reportUploading by remember { mutableStateOf(false) }
     var reportUploadMessage by remember { mutableStateOf("") }
 
@@ -175,10 +176,11 @@ fun AppEntry() {
             } else if (page == "Запись") {
                 PracticeReportRecordingScreen(
                     plannedMinutes = 20,
-                    onFinished = { audio, frames, duration ->
+                    onFinished = { audio, frames, duration, startedAtMillis ->
                         reportAudioFile = audio
                         reportFrames = frames
                         reportDurationSeconds = duration
+                        reportStartedAtMillis = startedAtMillis
                         reportUploadMessage = ""
                         page = "Отчёт"
                     },
@@ -199,7 +201,7 @@ fun AppEntry() {
                                 reportUploading = true
                                 reportUploadMessage = ""
                                 try {
-                                    MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds)
+                                    MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds, reportStartedAtMillis)
                                     reportUploadMessage = "Отчёт отправлен преподавателю."
                                     refresh()
                                 } catch (e: Exception) {
