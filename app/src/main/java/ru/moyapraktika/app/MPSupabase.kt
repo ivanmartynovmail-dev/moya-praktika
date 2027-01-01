@@ -183,7 +183,7 @@ object MPSupabase {
             val body = JSONObject().put("assignment_id", assignmentId).put("student_id", studentId)
             request(
                 "POST",
-                "/rest/v1/assignment_completions?on_conflict=assignment_id",
+                "/rest/v1/assignment_completions?on_conflict=assignment_id,student_id",
                 body,
                 token = s.accessToken,
                 prefer = "resolution=ignore-duplicates,return=minimal"
