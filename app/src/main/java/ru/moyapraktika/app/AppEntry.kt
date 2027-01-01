@@ -191,17 +191,23 @@ fun AppEntry() {
                         reportUploadMessage = ""
                         val activeSession = session
                         val assignmentId = videoAssignmentId
-                        if (activeSession != null && !assignmentId.isNullOrBlank() && duration >= requiredDurationSeconds) {
-                            val matchedAssignment = assignments.firstOrNull { it.id == assignmentId }
-                            if (matchedAssignment != null) {
-                                scope.launch {
-                                    try {
-                                        MPSupabase.completeAssignment(activeSession, matchedAssignment.id, matchedAssignment.studentId, true)
-                                        assignments = MPSupabase.assignments(activeSession)
-                                    } catch (e: Exception) {
-                                        // Keep the server as the source of truth if completion fails.
-                                        runCatching { assignments = MPSupabase.assignments(activeSession) }
-                                        error = "Практика завершена, но не удалось отметить задание: ${e.message ?: "ошибка"}"
+                        if (activeSession != null && duration >= requiredDurationSeconds) {
+                            if (assignmentId.isNullOrBlank()) {
+                                error = "Чтобы отметить задание, начните практику кнопкой «Начать задание» в карточке нужного задания."
+                            } else {
+                                val matchedAssignment = assignments.firstOrNull { it.id == assignmentId }
+                                if (matchedAssignment == null) {
+                                    error = "Не удалось найти выбранное задание. Обновите список заданий и попробуйте снова."
+                                } else {
+                                    scope.launch {
+                                        try {
+                                            MPSupabase.completeAssignment(activeSession, matchedAssignment.id, matchedAssignment.studentId, true)
+                                            assignments = MPSupabase.assignments(activeSession)
+                                        } catch (e: Exception) {
+                                            // Keep the server as the source of truth if completion fails.
+                                            runCatching { assignments = MPSupabase.assignments(activeSession) }
+                                            error = "Практика завершена, но не удалось отметить задание: ${e.message ?: "ошибка"}"
+                                        }
                                     }
                                 }
                             }
