@@ -179,15 +179,21 @@ object MPSupabase {
     }
 
     suspend fun completeAssignment(s: MPSession, assignmentId: String, studentId: String, completed: Boolean) = withContext(Dispatchers.IO) {
+        val filter = "/rest/v1/assignment_completions?select=assignment_id&assignment_id=eq.$assignmentId&student_id=eq.$studentId"
         if (completed) {
-            val body = JSONObject().put("assignment_id", assignmentId).put("student_id", studentId)
-            request(
-                "POST",
-                "/rest/v1/assignment_completions?on_conflict=assignment_id,student_id",
-                body,
-                token = s.accessToken,
-                prefer = "resolution=ignore-duplicates,return=minimal"
-            )
+            // Check first instead of relying on a conflict target: existing Supabase projects
+            // may still have the older single-column primary key from an earlier migration.
+            val existing = request("GET", filter, token = s.accessToken)
+            if (existing.length() == 0) {
+                val body = JSONObject().put("assignment_id", assignmentId).put("student_id", studentId)
+                try {
+                    request("POST", "/rest/v1/assignment_completions", body, token = s.accessToken, prefer = "return=minimal")
+                } catch (failure: Exception) {
+                    // A concurrent completion may have inserted the row after our GET.
+                    val confirmed = request("GET", filter, token = s.accessToken)
+                    if (confirmed.length() == 0) throw failure
+                }
+            }
         } else {
             request("DELETE", "/rest/v1/assignment_completions?assignment_id=eq.$assignmentId&student_id=eq.$studentId", token = s.accessToken)
         }
