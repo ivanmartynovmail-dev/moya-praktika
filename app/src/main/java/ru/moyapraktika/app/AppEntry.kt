@@ -32,10 +32,10 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import org.json.JSONArray
 
-private val MPGreen = Color(0xFF247568)
-private val MPInk = Color(0xFF182B3A)
-private val MPPaper = Color(0xFFF4F6F9)
-private val MPMuted = Color(0xFF718096)
+private val MPGreen = Color(0xFF16B8AD)
+private val MPInk = Color(0xFF17324D)
+private val MPPaper = Color(0xFFF5F8FA)
+private val MPMuted = Color(0xFF718394)
 
 @Composable
 fun AppEntry() {
@@ -322,7 +322,7 @@ fun AppEntry() {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                             Text(
                                                 if (isTeacher) "ВАШ КЛАСС" else "ТВОЁ ВРЕМЯ ДЛЯ МУЗЫКИ",
-                                                color = Color(0xFFB8D7D0), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF9CE5DF), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                                 letterSpacing = 1.2.sp
                                             )
                                             Text(
@@ -331,14 +331,14 @@ fun AppEntry() {
                                             )
                                             Text(
                                                 if (isTeacher) "Ученики, задания и обратная связь" else "Запиши своё занятие и отслеживай прогресс",
-                                                color = Color(0xFFD4E2DF), fontSize = 12.sp
+                                                color = Color(0xFFD9E7ED), fontSize = 12.sp
                                             )
                                             Spacer(Modifier.height(2.dp))
                                             if (isTeacher) {
                                                 Button(
                                                     onClick = { page = "Ученики" },
                                                     shape = RoundedCornerShape(14.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6F0E9), contentColor = MPInk)
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDDF7F4), contentColor = MPInk)
                                                 ) { Icon(Icons.Default.Groups, null); Spacer(Modifier.width(7.dp)); Text("Мои ученики", fontWeight = FontWeight.Bold) }
                                             } else {
                                                 Button(
@@ -355,13 +355,13 @@ fun AppEntry() {
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(20.dp),
-                                            color = Color(0xFF294B53),
+                                            color = Color(0xFF17324D),
                                             modifier = Modifier.size(58.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     if (isTeacher) Icons.Default.School else Icons.Default.Piano,
-                                                    contentDescription = null, tint = Color(0xFFD6F0E9), modifier = Modifier.size(31.dp)
+                                                    contentDescription = null, tint = Color(0xFFDDF7F4), modifier = Modifier.size(31.dp)
                                                 )
                                             }
                                         }
@@ -388,7 +388,7 @@ fun AppEntry() {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text("Твой прогресс", color = MPInk, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                                Surface(color = Color(0xFFE7F4F0), shape = RoundedCornerShape(20.dp)) {
+                                                Surface(color = Color(0xFFE2F7F5), shape = RoundedCornerShape(20.dp)) {
                                                     Text("Всё получится", color = MPGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                                                 }
                                             }
@@ -819,7 +819,7 @@ private fun AssignmentCard(
                 }
             } else if (onRecord != null) {
                 Text("Выполни практику и отправь запись преподавателю. После нужной продолжительности задание отметится автоматически.", color = MPInk, fontSize = 12.sp)
-                Button(onClick = { onRecord(item) }, modifier = Modifier.fillMaxWidth().height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF347B62))) {
+                Button(onClick = { onRecord(item) }, modifier = Modifier.fillMaxWidth().height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16B8AD))) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(7.dp))
                     Text("Начать задание", fontWeight = FontWeight.Bold)
