@@ -400,48 +400,14 @@ fun AppEntry() {
                                         DashboardMetricCard("УЧЕНИКИ", students.size.toString(), Icons.Default.Groups, Modifier.weight(1f))
                                         DashboardMetricCard("ЗАДАНИЯ", assignments.size.toString(), Icons.Default.Assignment, Modifier.weight(1f))
                                     }
-                                    Text("Статистика занятий", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                    if (practiceStatsError.isNotBlank()) Text(practiceStatsError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                                    PracticeStatisticsCard(
-                                        title = "Все ученики",
-                                        studentId = null,
-                                        sessions = practiceSessions,
-                                        resetAt = null,
-                                        resets = practiceStatsResets,
-                                        showReset = false,
-                                        onReset = {}
-                                    )
-                                    students.forEach { student ->
-                                        val resetAt = (0 until practiceStatsResets.length()).firstNotNullOfOrNull { index ->
-                                            practiceStatsResets.optJSONObject(index)?.takeIf { it.optString("student_id") == student.id }?.optString("reset_at")
-                                        }
-                                        PracticeStatisticsCard(
-                                            title = student.displayName,
-                                            studentId = student.id,
-                                            sessions = practiceSessions,
-                                            resetAt = resetAt,
-                                            resets = practiceStatsResets,
-                                            showReset = true,
-                                            onReset = { resettingStatsStudent = student }
-                                        )
-                                    }
-                                    Text("Быстрые действия", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    Text("Разделы кабинета", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    DashboardActionCard("Ученики", "${students.size} учеников · управление кабинетами", Icons.Default.Groups) { page = "Ученики" }
+                                    DashboardActionCard("Задания", "${pendingCount} активных · ${completedCount} выполнено", Icons.Default.Assignment) { page = "Задания" }
+                                    DashboardActionCard("Статистика", "Практика по каждому ученику и календарь", Icons.Default.Insights) { page = "Статистика" }
+                                    DashboardActionCard("Отчёты", "${practiceReports.length()} записей · обратная связь", Icons.Default.Headphones) { page = "Отчёты" }
                                     DashboardActionCard("Добавить ученика", "Создать личный кабинет", Icons.Default.PersonAdd) { addStudent = true }
-                                    DashboardActionCard("Домашние задания", "Назначить или изменить задание", Icons.Default.Assignment) { page = "Задания" }
-                                    DashboardActionCard("Отчёты учеников", "Посмотреть записи и оставить отзыв", Icons.Default.Headphones) { page = "Отчёты" }
                                 } else {
-                                    if (practiceStatsError.isNotBlank()) Text(practiceStatsError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                                    PracticeStatisticsCard(
-                                        title = "Твоя практика",
-                                        studentId = currentStudentId,
-                                        sessions = practiceSessions,
-                                        resetAt = (0 until practiceStatsResets.length()).firstNotNullOfOrNull { index ->
-                                            practiceStatsResets.optJSONObject(index)?.takeIf { it.optString("student_id") == currentStudentId }?.optString("reset_at")
-                                        },
-                                        resets = practiceStatsResets,
-                                        showReset = false,
-                                        onReset = {}
-                                    )
+                                    DashboardActionCard("Моя практика", "Календарь, время занятий и история", Icons.Default.Insights) { page = "Практика" }
                                     Card(
                                         shape = RoundedCornerShape(20.dp),
                                         colors = CardDefaults.cardColors(containerColor = Color.White)
@@ -486,6 +452,51 @@ fun AppEntry() {
                                         )
                                     }
                                 }
+                            }
+                            "Статистика" -> {
+                                Text("Статистика занятий", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("Общая картина и отдельная история каждого ученика.", color = MPMuted, fontSize = 13.sp)
+                                if (practiceStatsError.isNotBlank()) Text(practiceStatsError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                PracticeStatisticsCard(
+                                    title = "Все ученики",
+                                    studentId = null,
+                                    sessions = practiceSessions,
+                                    resetAt = null,
+                                    resets = practiceStatsResets,
+                                    showReset = false,
+                                    onReset = {}
+                                )
+                                students.forEach { student ->
+                                    val resetAt = (0 until practiceStatsResets.length()).firstNotNullOfOrNull { index ->
+                                        practiceStatsResets.optJSONObject(index)?.takeIf { it.optString("student_id") == student.id }?.optString("reset_at")
+                                    }
+                                    PracticeStatisticsCard(
+                                        title = student.displayName,
+                                        studentId = student.id,
+                                        sessions = practiceSessions,
+                                        resetAt = resetAt,
+                                        resets = practiceStatsResets,
+                                        showReset = true,
+                                        onReset = { resettingStatsStudent = student }
+                                    )
+                                }
+                                if (students.isEmpty()) Text("Добавьте ученика, чтобы видеть его статистику.", color = MPMuted)
+                            }
+                            "Практика" -> {
+                                Text("Моя практика", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("Календарь занятий и личная история.", color = MPMuted, fontSize = 13.sp)
+                                if (practiceStatsError.isNotBlank()) Text(practiceStatsError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                PracticeStatisticsCard(
+                                    title = "Твоя практика",
+                                    studentId = currentStudentId,
+                                    sessions = practiceSessions,
+                                    resetAt = (0 until practiceStatsResets.length()).firstNotNullOfOrNull { index ->
+                                        practiceStatsResets.optJSONObject(index)?.takeIf { it.optString("student_id") == currentStudentId }?.optString("reset_at")
+                                    },
+                                    resets = practiceStatsResets,
+                                    showReset = false,
+                                    onReset = {}
+                                )
                             }
                             "Отчёты" -> {
                                 Text("Отчёты и история занятий", color = MPInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -589,8 +600,8 @@ fun AppEntry() {
                         if (busy) CircularProgressIndicator(color = MPGreen, modifier = Modifier.align(Alignment.CenterHorizontally))
                     }
                     NavigationBar(containerColor = Color.White) {
-                        val tabs = if (session!!.role == "teacher") listOf("Главная", "Ученики", "Задания", "Отчёты") else listOf("Главная", "Задания", "Отчёты")
-                        val icons = if (session!!.role == "teacher") listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment, Icons.Default.Assessment) else listOf(Icons.Default.Home, Icons.Default.Assignment, Icons.Default.Assessment)
+                        val tabs = if (session!!.role == "teacher") listOf("Главная", "Ученики", "Задания", "Статистика", "Отчёты") else listOf("Главная", "Задания", "Практика", "Отчёты")
+                        val icons = if (session!!.role == "teacher") listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment, Icons.Default.Insights, Icons.Default.Assessment) else listOf(Icons.Default.Home, Icons.Default.Assignment, Icons.Default.Insights, Icons.Default.Assessment)
                         tabs.forEachIndexed { i, tab ->
                             NavigationBarItem(selected = page == tab, onClick = { page = tab }, icon = { Icon(icons[i], null) }, label = { Text(tab, fontSize = 10.sp) })
                         }
@@ -895,6 +906,14 @@ private fun AssignmentCard(
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF24734F))
                     Spacer(Modifier.width(7.dp))
                     Text("Отличная работа! Задание выполнено.", color = Color(0xFF24734F), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                item.completedAt?.takeIf { it.isNotBlank() }?.let { completedAt ->
+                    Text(
+                        "Выполнено: ${formatAssignmentCreatedAt(completedAt)}",
+                        color = Color(0xFF24734F),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             } else if (onRecord != null) {
                 Text("Выполни практику и отправь запись преподавателю. После нужной продолжительности задание отметится автоматически.", color = MPInk, fontSize = 12.sp)
