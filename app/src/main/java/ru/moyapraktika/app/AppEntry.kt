@@ -83,7 +83,7 @@ fun AppEntry() {
     var reportFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }
     var reportDurationSeconds by remember { mutableIntStateOf(0) }
     var reportStartedAtMillis by remember { mutableLongStateOf(0L) }
-    var reportPlannedMinutes by remember { mutableIntStateOf(20) }
+    var reportRequiredDurationSeconds by remember { mutableIntStateOf(20 * 60) }
     var reportStudentComment by remember { mutableStateOf("") }
     var reportUploading by remember { mutableStateOf(false) }
     var reportUploadMessage by remember { mutableStateOf("") }
@@ -121,21 +121,6 @@ fun AppEntry() {
                     practiceReportsError = e.message ?: "Не удалось загрузить отчёты."
                 }
             } catch (e: Exception) { error = e.message ?: "Не удалось загрузить данные" }
-            busy = false
-        }
-    }
-
-    fun toggleAssignmentCompletion(item: MPAssignment) {
-        val active = session ?: return
-        scope.launch {
-            busy = true
-            error = ""
-            try {
-                MPSupabase.completeAssignment(active, item.id, item.studentId, !item.completed)
-                assignments = MPSupabase.assignments(active)
-            } catch (e: Exception) {
-                error = e.message ?: "Не удалось обновить задание."
-            }
             busy = false
         }
     }
@@ -197,17 +182,18 @@ fun AppEntry() {
             } else if (page == "Запись") {
                 PracticeReportRecordingScreen(
                     plannedMinutes = 20,
-                    onFinished = { audio, frames, duration, startedAtMillis, selectedMinutes ->
+                    testDurationSeconds = 5,
+                    onFinished = { audio, frames, duration, startedAtMillis, requiredDurationSeconds ->
                         reportAudioFile = audio
                         reportFrames = frames
                         reportDurationSeconds = duration
                         reportStartedAtMillis = startedAtMillis
-                        reportPlannedMinutes = selectedMinutes
+                        reportRequiredDurationSeconds = requiredDurationSeconds
                         reportStudentComment = ""
                         reportUploadMessage = ""
                         val activeSession = session
                         val assignmentId = videoAssignmentId
-                        if (activeSession != null && !assignmentId.isNullOrBlank() && duration >= selectedMinutes * 60) {
+                        if (activeSession != null && !assignmentId.isNullOrBlank() && duration >= requiredDurationSeconds) {
                             val matchedAssignment = assignments.firstOrNull { it.id == assignmentId }
                             if (matchedAssignment != null) {
                                 scope.launch {
@@ -244,10 +230,6 @@ fun AppEntry() {
                                 reportUploadMessage = ""
                                 try {
                                     MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds, reportStartedAtMillis, reportStudentComment)
-                                    if (!videoAssignmentId.isNullOrBlank() && reportDurationSeconds >= reportPlannedMinutes * 60) {
-                                        val assignment = assignments.firstOrNull { it.id == videoAssignmentId }
-                                        if (assignment != null) MPSupabase.completeAssignment(activeSession, assignment.id, assignment.studentId, true)
-                                    }
                                     reportUploadMessage = "Отчёт отправлен преподавателю."
                                     refresh()
                                 } catch (e: Exception) {
@@ -437,7 +419,6 @@ fun AppEntry() {
                                         AssignmentCard(
                                             assignment,
                                             showStudent = false,
-                                            onCompleted = { item -> toggleAssignmentCompletion(item) },
                                             onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
                                         )
                                     }
@@ -773,7 +754,6 @@ private fun DashboardActionCard(title: String, subtitle: String, icon: androidx.
 private fun AssignmentCard(
     item: MPAssignment,
     showStudent: Boolean,
-    onCompleted: ((MPAssignment) -> Unit)? = null,
     onRecord: ((MPAssignment) -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
@@ -804,20 +784,6 @@ private fun AssignmentCard(
             }
             Text(item.title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             if (item.description.isNotBlank()) Text(item.description, color = MPInk, fontSize = 14.sp)
-            if (onCompleted != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = item.completed,
-                        onCheckedChange = { onCompleted(item) }
-                    )
-                    Text(
-                        if (item.completed) "Задание выполнено" else "Отметить задание выполненным",
-                        color = if (item.completed) Color(0xFF24734F) else MPInk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
             if (item.dueDate != null) {
                 Surface(color = if (overdue) Color(0xFFFFDAD6) else Color(0xFFFFE6B0), shape = RoundedCornerShape(12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
