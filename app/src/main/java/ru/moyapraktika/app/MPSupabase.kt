@@ -295,7 +295,8 @@ object MPSupabase {
         assignmentId: String?,
         durationSeconds: Int,
         startedAtMillis: Long,
-        studentComment: String
+        studentComment: String,
+        existingSessionId: String?
     ): MPPracticeReport = withContext(Dispatchers.IO) {
         require(audioFile.isFile && audioFile.length() > 0) { "Аудиозапись не найдена или пуста." }
         require(durationSeconds >= 0) { "Длительность указана неверно." }
@@ -309,12 +310,9 @@ object MPSupabase {
         try {
             storageRequest("POST", audioPath, s.accessToken, audioFile, "audio/mp4")
             uploaded += audioPath
-            val sessionBody = JSONObject()
-                .put("student_id", studentId)
-                .put("duration_seconds", durationSeconds)
-                .put("started_at", java.time.Instant.ofEpochMilli(startedAtMillis).toString())
-            if (!assignmentId.isNullOrBlank()) sessionBody.put("assignment_id", assignmentId)
-            sessionId = request("POST", "/rest/v1/practice_sessions", sessionBody, s.accessToken, "return=representation").getJSONObject(0).getString("id")
+            sessionId = existingSessionId ?: createPracticeSession(
+                s, durationSeconds, startedAtMillis, assignmentId
+            )
             val report = request(
                 "POST", "/rest/v1/practice_reports",
                 JSONObject().put("session_id", sessionId).put("student_id", studentId)
@@ -339,9 +337,43 @@ object MPSupabase {
             MPPracticeReport(reportId, if (frames.isEmpty()) "audio" else "audio_photos", audioPath, durationSeconds, framePaths)
         } catch (failure: Exception) {
             uploaded.forEach { path -> runCatching { storageRequest("DELETE", path, s.accessToken) } }
-            if (sessionId != null) runCatching { request("DELETE", "/rest/v1/practice_sessions?id=eq.$sessionId", token = s.accessToken) }
+            // Keep the practice session even if report upload fails: it is the source of practice statistics.
             throw failure
         }
+    }
+
+    suspend fun practiceSessions(s: MPSession): JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/rest/v1/practice_sessions?select=id,student_id,started_at,duration_seconds&order=started_at.desc", token = s.accessToken)
+    }
+
+    suspend fun practiceStatisticsResets(s: MPSession): JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/rest/v1/practice_statistics_resets?select=student_id,reset_at", token = s.accessToken)
+    }
+
+    suspend fun currentStudentId(s: MPSession): String = withContext(Dispatchers.IO) {
+        val rows = request("GET", "/rest/v1/students?select=id&user_id=eq.${s.userId}&is_active=eq.true", token = s.accessToken)
+        if (rows.length() != 1) error("Не удалось определить аккаунт ученика.")
+        rows.getJSONObject(0).getString("id")
+    }
+
+    suspend fun createPracticeSession(s: MPSession, durationSeconds: Int, startedAtMillis: Long, assignmentId: String?): String = withContext(Dispatchers.IO) {
+        require(s.role == "student") { "Записывать практику может только ученик." }
+        val studentId = currentStudentId(s)
+        val body = JSONObject()
+            .put("student_id", studentId)
+            .put("duration_seconds", durationSeconds.coerceAtLeast(0))
+            .put("started_at", java.time.Instant.ofEpochMilli(startedAtMillis).toString())
+        if (!assignmentId.isNullOrBlank()) body.put("assignment_id", assignmentId)
+        request("POST", "/rest/v1/practice_sessions", body, s.accessToken, "return=representation").getJSONObject(0).getString("id")
+    }
+
+    suspend fun resetPracticeStatistics(s: MPSession, studentId: String) = withContext(Dispatchers.IO) {
+        require(s.role == "teacher") { "Обнулять статистику может только преподаватель." }
+        val body = JSONObject()
+            .put("student_id", studentId)
+            .put("reset_at", java.time.Instant.now().toString())
+            .put("reset_by", s.userId)
+        request("POST", "/rest/v1/practice_statistics_resets?on_conflict=student_id", body, s.accessToken, "resolution=merge-duplicates,return=representation")
     }
 
     suspend fun updatePracticeReportTeacherComment(s: MPSession, reportId: String, comment: String) = withContext(Dispatchers.IO) {
