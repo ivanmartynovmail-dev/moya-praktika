@@ -145,19 +145,37 @@ object MPSupabase {
     }
 
     suspend fun assignments(s: MPSession): List<MPAssignment> = withContext(Dispatchers.IO) {
+        // Fetch assignments and completion rows separately. The completion table uses
+        // a composite foreign key (assignment_id, student_id), so relying on a nested
+        // PostgREST embed can make the completion state disappear from the card.
         val query = if (s.role == "teacher")
-            "/rest/v1/assignments?select=id,student_id,title,description,created_at,due_date,students(display_name),assignment_completions(completed_at)&teacher_id=eq.${s.userId}&is_active=eq.true&order=created_at.desc"
+            "/rest/v1/assignments?select=id,student_id,title,description,created_at,due_date,students(display_name)&teacher_id=eq.${s.userId}&is_active=eq.true&order=created_at.desc"
         else
-            "/rest/v1/assignments?select=id,student_id,title,description,created_at,due_date,students(display_name),assignment_completions(completed_at)&is_active=eq.true&order=created_at.desc"
+            "/rest/v1/assignments?select=id,student_id,title,description,created_at,due_date,students(display_name)&is_active=eq.true&order=created_at.desc"
         val arr = request("GET", query, token = s.accessToken)
+
+        // RLS limits these rows to students the signed-in user is allowed to access.
+        val completionRows = request(
+            "GET",
+            "/rest/v1/assignment_completions?select=assignment_id,student_id",
+            token = s.accessToken
+        )
+        val completedKeys = HashSet<String>()
+        for (i in 0 until completionRows.length()) {
+            val row = completionRows.getJSONObject(i)
+            completedKeys += "${row.getString("assignment_id")}:${row.getString("student_id")}"
+        }
+
         (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i); val st = o.optJSONObject("students")
-            val completions = o.optJSONArray("assignment_completions")
+            val o = arr.getJSONObject(i)
+            val st = o.optJSONObject("students")
+            val assignmentId = o.getString("id")
+            val studentId = o.getString("student_id")
             MPAssignment(
-                o.getString("id"), o.getString("student_id"), st?.optString("display_name") ?: "",
+                assignmentId, studentId, st?.optString("display_name") ?: "",
                 o.getString("title"), o.optString("description"), o.optString("created_at"),
                 o.optString("due_date").takeIf { it.isNotBlank() },
-                completions != null && completions.length() > 0
+                "${assignmentId}:${studentId}" in completedKeys
             )
         }
     }
