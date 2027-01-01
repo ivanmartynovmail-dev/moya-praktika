@@ -124,7 +124,7 @@ fun AppEntry() {
         }
     }
 
-    LaunchedEffect(session, page) { if (session != null && page != "Запись" && page != "Видео") refresh() }
+    LaunchedEffect(session, page) { if (session != null && page != "Запись" && page != "Видео" && page != "Отчёт") refresh() }
     LaunchedEffect(session?.userId, session?.expiresAtEpochSeconds) {
         val activeSession = session ?: return@LaunchedEffect
         if (activeSession.refreshToken.isNullOrBlank()) {
@@ -191,22 +191,22 @@ fun AppEntry() {
                         reportUploadMessage = ""
                         val activeSession = session
                         val assignmentId = videoAssignmentId
+                        reportUploadMessage = ""
                         if (activeSession != null && duration >= requiredDurationSeconds) {
                             if (assignmentId.isNullOrBlank()) {
-                                error = "Чтобы отметить задание, начните практику кнопкой «Начать задание» в карточке нужного задания."
+                                reportUploadMessage = "Чтобы отметить задание, начните практику кнопкой «Начать задание» в карточке нужного задания."
                             } else {
                                 val matchedAssignment = assignments.firstOrNull { it.id == assignmentId }
                                 if (matchedAssignment == null) {
-                                    error = "Не удалось найти выбранное задание. Обновите список заданий и попробуйте снова."
+                                    reportUploadMessage = "Не удалось найти выбранное задание. Вернитесь на главный экран, обновите список и попробуйте снова."
                                 } else {
                                     scope.launch {
                                         try {
                                             MPSupabase.completeAssignment(activeSession, matchedAssignment.id, matchedAssignment.studentId, true)
                                             assignments = MPSupabase.assignments(activeSession)
+                                            reportUploadMessage = "Задание отмечено выполненным."
                                         } catch (e: Exception) {
-                                            // Keep the server as the source of truth if completion fails.
-                                            runCatching { assignments = MPSupabase.assignments(activeSession) }
-                                            error = "Практика завершена, но не удалось отметить задание: ${e.message ?: "ошибка"}"
+                                            reportUploadMessage = "Не удалось отметить задание: ${e.message ?: "ошибка сервера"}"
                                         }
                                     }
                                 }
