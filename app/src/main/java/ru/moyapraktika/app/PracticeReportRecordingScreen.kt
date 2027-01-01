@@ -57,6 +57,9 @@ internal fun PracticeReportRecordingScreen(
     var seconds by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     var completionSignalPlayed by remember { mutableStateOf(false) }
+    var pendingFrameCaptures by remember { mutableIntStateOf(0) }
+    var finishing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -71,7 +74,9 @@ internal fun PracticeReportRecordingScreen(
     }
 
     fun stopAndFinish() {
+        if (finishing) return
         val active = recorder ?: return
+        finishing = true
         try {
             active.stop()
             active.reset()
@@ -79,12 +84,26 @@ internal fun PracticeReportRecordingScreen(
             recorder = null
             recording = false
             val file = audioFile
-            if (file != null && file.length() > 0) onFinished(file, frames.toList(), ((System.currentTimeMillis() - startedAt) / 1000).toInt(), startedAt, selectedMinutes)
-            else error = "Не удалось сохранить аудиозапись."
+            if (file != null && file.length() > 0) {
+                scope.launch {
+                    // CameraX callbacks may still be writing the last snapshot.
+                    var waitedMs = 0
+                    while (pendingFrameCaptures > 0 && waitedMs < 5000) {
+                        delay(100)
+                        waitedMs += 100
+                    }
+                    onFinished(file, frames.toList(), ((System.currentTimeMillis() - startedAt) / 1000).toInt(), startedAt, selectedMinutes)
+                    finishing = false
+                }
+            } else {
+                finishing = false
+                error = "Не удалось сохранить аудиозапись."
+            }
         } catch (e: Exception) {
             recording = false
             runCatching { active.release() }
             recorder = null
+            finishing = false
             error = "Ошибка завершения записи: ${e.localizedMessage}"
         }
     }
@@ -121,6 +140,7 @@ internal fun PracticeReportRecordingScreen(
                 if (seconds >= selectedMinutes * 60 && !completionSignalPlayed) {
                     completionSignalPlayed = true
                     runCatching { toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 900) }
+                    delay(950)
                     stopAndFinish()
                 }
             }
@@ -136,14 +156,22 @@ internal fun PracticeReportRecordingScreen(
                 val capturedAt = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
                 val dir = File(context.filesDir, "practice_reports").apply { mkdirs() }
                 val frameFile = File(dir, "frame_${System.currentTimeMillis()}.jpg")
-                capture.takePicture(OutputFileOptions.Builder(frameFile).build(), executor, object : ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                        frames.add(MPReportFrame(frameFile, capturedAt))
-                    }
-                    override fun onError(exception: ImageCaptureException) {
-                        error = "Не удалось сделать фотокадр: ${exception.message}"
-                    }
-                })
+                pendingFrameCaptures += 1
+                try {
+                    capture.takePicture(OutputFileOptions.Builder(frameFile).build(), executor, object : ImageCapture.OnImageSavedCallback {
+                        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                            frames.add(MPReportFrame(frameFile, capturedAt))
+                            pendingFrameCaptures = (pendingFrameCaptures - 1).coerceAtLeast(0)
+                        }
+                        override fun onError(exception: ImageCaptureException) {
+                            pendingFrameCaptures = (pendingFrameCaptures - 1).coerceAtLeast(0)
+                            error = "Не удалось сделать фотокадр: ${exception.message}"
+                        }
+                    })
+                } catch (e: Exception) {
+                    pendingFrameCaptures = (pendingFrameCaptures - 1).coerceAtLeast(0)
+                    error = "Не удалось сделать фотокадр: ${e.localizedMessage}"
+                }
             }
         }
     }
@@ -190,6 +218,8 @@ internal fun PracticeReportRecordingScreen(
                         frames.clear()
                         seconds = 0
                         completionSignalPlayed = false
+                        pendingFrameCaptures = 0
+                        finishing = false
                         startedAt = System.currentTimeMillis()
                         recorder = audio
                         recording = true
