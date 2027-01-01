@@ -3,6 +3,8 @@ package ru.moyapraktika.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -54,6 +56,8 @@ internal fun PracticeReportRecordingScreen(
     var startedAt by remember { mutableLongStateOf(0L) }
     var seconds by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
+    var completionSignalPlayed by remember { mutableStateOf(false) }
+    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         audioGranted = result[Manifest.permission.RECORD_AUDIO] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -105,12 +109,20 @@ internal fun PracticeReportRecordingScreen(
         }
     }
 
+    DisposableEffect(toneGenerator) {
+        onDispose { runCatching { toneGenerator.release() } }
+    }
+
     LaunchedEffect(recording) {
         if (recording) {
             while (recording) {
                 delay(1000)
                 seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
-                if (seconds >= selectedMinutes * 60) stopAndFinish()
+                if (seconds >= selectedMinutes * 60 && !completionSignalPlayed) {
+                    completionSignalPlayed = true
+                    runCatching { toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 900) }
+                    stopAndFinish()
+                }
             }
         }
     }
@@ -177,6 +189,7 @@ internal fun PracticeReportRecordingScreen(
                         audioFile = file
                         frames.clear()
                         seconds = 0
+                        completionSignalPlayed = false
                         startedAt = System.currentTimeMillis()
                         recorder = audio
                         recording = true
