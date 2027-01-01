@@ -53,6 +53,12 @@ fun AppEntry() {
     var videos by remember { mutableStateOf(emptyList<MPVideo>()) }
     var practiceReports by remember { mutableStateOf(JSONArray()) }
     var practiceReportsError by remember { mutableStateOf("") }
+    var practiceSessions by remember { mutableStateOf(JSONArray()) }
+    var practiceStatsResets by remember { mutableStateOf(JSONArray()) }
+    var currentStudentId by remember { mutableStateOf<String?>(null) }
+    var practiceStatsError by remember { mutableStateOf("") }
+    var reportSessionId by remember { mutableStateOf<String?>(null) }
+    var resettingStatsStudent by remember { mutableStateOf<MPStudent?>(null) }
     var studentName by remember { mutableStateOf("") }
     var studentNotes by remember { mutableStateOf("") }
     var studentLogin by remember { mutableStateOf("") }
@@ -118,6 +124,14 @@ fun AppEntry() {
                 } catch (e: Exception) {
                     practiceReports = JSONArray()
                     practiceReportsError = e.message ?: "Не удалось загрузить отчёты."
+                }
+                try {
+                    practiceSessions = MPSupabase.practiceSessions(s)
+                    practiceStatsResets = MPSupabase.practiceStatisticsResets(s)
+                    currentStudentId = if (s.role == "student") MPSupabase.currentStudentId(s) else null
+                    practiceStatsError = ""
+                } catch (e: Exception) {
+                    practiceStatsError = e.message ?: "Не удалось загрузить статистику занятий."
                 }
             } catch (e: Exception) { error = e.message ?: "Не удалось загрузить данные" }
             busy = false
@@ -189,6 +203,7 @@ fun AppEntry() {
                         reportStartedAtMillis = startedAtMillis
                         reportStudentComment = ""
                         reportUploadMessage = ""
+                        reportSessionId = null
                         val activeSession = session
                         val assignmentId = videoAssignmentId
                         reportUploadMessage = ""
@@ -212,7 +227,21 @@ fun AppEntry() {
                                 }
                             }
                         }
-                        page = "Отчёт"
+                        if (activeSession != null) {
+                            scope.launch {
+                                try {
+                                    reportSessionId = MPSupabase.createPracticeSession(
+                                        activeSession, duration, startedAtMillis, assignmentId
+                                    )
+                                    practiceSessions = MPSupabase.practiceSessions(activeSession)
+                                } catch (e: Exception) {
+                                    reportUploadMessage = "Занятие пока не сохранено в статистике: ${e.message ?: "ошибка сервера"}"
+                                }
+                                page = "Отчёт"
+                            }
+                        } else {
+                            page = "Отчёт"
+                        }
                     },
                     onBack = { page = "Главная"; videoAssignmentId = null }
                 )
@@ -233,7 +262,7 @@ fun AppEntry() {
                                 reportUploading = true
                                 reportUploadMessage = ""
                                 try {
-                                    MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds, reportStartedAtMillis, reportStudentComment)
+                                    MPSupabase.uploadPracticeReport(activeSession, audio, reportFrames, videoAssignmentId, reportDurationSeconds, reportStartedAtMillis, reportStudentComment, reportSessionId)
                                     reportUploadMessage = "Отчёт отправлен преподавателю."
                                     refresh()
                                 } catch (e: Exception) {
@@ -299,9 +328,6 @@ fun AppEntry() {
                         when (page) {
                             "Главная" -> {
                                 val isTeacher = session!!.role == "teacher"
-                                val totalPracticeMinutes = (0 until practiceReports.length()).sumOf { i ->
-                                    practiceReports.optJSONObject(i)?.optInt("duration_seconds")?.div(60) ?: 0
-                                }
                                 val completedCount = assignments.count { it.completed }
                                 val pendingCount = assignments.count { !it.completed }
                                 Text(
@@ -374,15 +400,45 @@ fun AppEntry() {
                                         DashboardMetricCard("УЧЕНИКИ", students.size.toString(), Icons.Default.Groups, Modifier.weight(1f))
                                         DashboardMetricCard("ЗАДАНИЯ", assignments.size.toString(), Icons.Default.Assignment, Modifier.weight(1f))
                                     }
+                                    Text("Статистика занятий", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    if (practiceStatsError.isNotBlank()) Text(practiceStatsError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                    PracticeStatisticsCard(
+                                        title = "Все ученики",
+                                        studentId = null,
+                                        sessions = practiceSessions,
+                                        resetAt = null,
+                                        showReset = false,
+                                        onReset = {}
+                                    )
+                                    students.forEach { student ->
+                                        val resetAt = (0 until practiceStatsResets.length()).firstNotNullOfOrNull { index ->
+                                            practiceStatsResets.optJSONObject(index)?.takeIf { it.optString("student_id") == student.id }?.optString("reset_at")
+                                        }
+                                        PracticeStatisticsCard(
+                                            title = student.displayName,
+                                            studentId = student.id,
+                                            sessions = practiceSessions,
+                                            resetAt = resetAt,
+                                            showReset = true,
+                                            onReset = { resettingStatsStudent = student }
+                                        )
+                                    }
                                     Text("Быстрые действия", color = MPInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                     DashboardActionCard("Добавить ученика", "Создать личный кабинет", Icons.Default.PersonAdd) { addStudent = true }
                                     DashboardActionCard("Домашние задания", "Назначить или изменить задание", Icons.Default.Assignment) { page = "Задания" }
                                     DashboardActionCard("Отчёты учеников", "Посмотреть записи и оставить отзыв", Icons.Default.Headphones) { page = "Отчёты" }
                                 } else {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        DashboardMetricCard("ЗАПИСИ", practiceReports.length().toString(), Icons.Default.GraphicEq, Modifier.weight(1f))
-                                        DashboardMetricCard("МИНУТЫ", totalPracticeMinutes.toString(), Icons.Default.Timer, Modifier.weight(1f))
-                                    }
+                                    if (practiceStatsError.isNotBlank()) Text(practiceStatsError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                    PracticeStatisticsCard(
+                                        title = "Твоя практика",
+                                        studentId = currentStudentId,
+                                        sessions = practiceSessions,
+                                        resetAt = (0 until practiceStatsResets.length()).firstNotNullOfOrNull { index ->
+                                            practiceStatsResets.optJSONObject(index)?.takeIf { it.optString("student_id") == currentStudentId }?.optString("reset_at")
+                                        },
+                                        showReset = false,
+                                        onReset = {}
+                                    )
                                     Card(
                                         shape = RoundedCornerShape(20.dp),
                                         colors = CardDefaults.cardColors(containerColor = Color.White)
@@ -539,6 +595,36 @@ fun AppEntry() {
                 }
             }
         }
+    }
+
+    if (resettingStatsStudent != null && session?.role == "teacher") {
+        val targetStudent = resettingStatsStudent!!
+        AlertDialog(
+            onDismissRequest = { if (!busy) resettingStatsStudent = null },
+            title = { Text("Обнулить статистику?") },
+            text = {
+                Text("Статистика ученика «${targetStudent.displayName}» начнётся с текущего момента. Все прежние записи занятий останутся в базе и не будут удалены.")
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    scope.launch {
+                        busy = true
+                        error = ""
+                        try {
+                            MPSupabase.resetPracticeStatistics(session!!, targetStudent.id)
+                            practiceStatsResets = MPSupabase.practiceStatisticsResets(session!!)
+                            resettingStatsStudent = null
+                        } catch (e: Exception) {
+                            error = e.message ?: "Не удалось обнулить статистику."
+                        }
+                        busy = false
+                    }
+                }) { Text("Обнулить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { resettingStatsStudent = null }) { Text("Отмена") }
+            }
+        )
     }
 
     if (addStudent && session?.role == "teacher") {
@@ -898,4 +984,77 @@ private fun assignmentDeadlineStatus(value: String): String = runCatching {
         else -> "Осталось ${days} дн."
     }
 }.getOrDefault("Срок указан")
+
+
+
+private data class MPPracticeStatEntry(
+    val startedAt: java.time.ZonedDateTime,
+    val durationSeconds: Int
+)
+
+@Composable
+private fun PracticeStatisticsCard(
+    title: String,
+    studentId: String?,
+    sessions: JSONArray,
+    resetAt: String?,
+    showReset: Boolean,
+    onReset: () -> Unit
+) {
+    val zone = ZoneId.systemDefault()
+    val resetInstant = resetAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+    val entries = (0 until sessions.length()).mapNotNull { index ->
+        val item = sessions.optJSONObject(index) ?: return@mapNotNull null
+        if (studentId != null && item.optString("student_id") != studentId) return@mapNotNull null
+        val started = runCatching { java.time.Instant.parse(item.optString("started_at")) }.getOrNull() ?: return@mapNotNull null
+        if (resetInstant != null && !started.isAfter(resetInstant)) return@mapNotNull null
+        MPPracticeStatEntry(started.atZone(zone), item.optInt("duration_seconds").coerceAtLeast(0))
+    }.sortedByDescending { it.startedAt }
+
+    val today = LocalDate.now(zone)
+    val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+    val monthStart = today.withDayOfMonth(1)
+    val weekSeconds = entries.filter { !it.startedAt.toLocalDate().isBefore(weekStart) && !it.startedAt.toLocalDate().isAfter(today) }.sumOf { it.durationSeconds }
+    val monthSeconds = entries.filter { !it.startedAt.toLocalDate().isBefore(monthStart) && !it.startedAt.toLocalDate().isAfter(today) }.sumOf { it.durationSeconds }
+    fun duration(seconds: Int): String {
+        val hours = seconds / 3600
+        val minutes = (seconds % 3600) / 60
+        return if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин"
+    }
+
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                if (showReset) TextButton(onClick = onReset) { Text("Обнулить", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("ЭТА НЕДЕЛЯ", color = MPMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(duration(weekSeconds), color = MPInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("ЭТОТ МЕСЯЦ", color = MPMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(duration(monthSeconds), color = MPInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            HorizontalDivider(color = Color(0xFFE8EEF2))
+            Text("Занятия по дням", color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            if (entries.isEmpty()) {
+                Text("После следующей практики здесь появится история занятий.", color = MPMuted, fontSize = 12.sp)
+            } else {
+                entries.forEach { entry ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.startedAt.format(DateTimeFormatter.ofPattern("d MMMM, EEEE", java.util.Locale("ru"))), color = MPInk, fontSize = 12.sp)
+                            Text(entry.startedAt.format(DateTimeFormatter.ofPattern("HH:mm")), color = MPMuted, fontSize = 11.sp)
+                        }
+                        Text(duration(entry.durationSeconds), color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (resetInstant != null) Text("Статистика считается с ${resetInstant.atZone(zone).format(DateTimeFormatter.ofPattern("d.MM.yyyy HH:mm"))}", color = MPMuted, fontSize = 10.sp)
+        }
+    }
+}
 
