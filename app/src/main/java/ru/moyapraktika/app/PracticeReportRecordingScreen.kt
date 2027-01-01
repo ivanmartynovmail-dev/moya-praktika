@@ -3,8 +3,9 @@ package ru.moyapraktika.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
-import android.media.AudioManager
-import android.media.ToneGenerator
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -34,6 +35,38 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.random.Random
+import kotlin.math.PI
+import kotlin.math.sin
+
+private fun createCompletionChime(): AudioTrack {
+    val sampleRate = 44100
+    val noteSamples = sampleRate * 260 / 1000
+    val gapSamples = sampleRate * 45 / 1000
+    val frequencies = intArrayOf(523, 659, 784)
+    val samples = ShortArray(noteSamples * frequencies.size + gapSamples * (frequencies.size - 1))
+    var offset = 0
+    frequencies.forEachIndexed { index, frequency ->
+        for (i in 0 until noteSamples) {
+            val attack = (i / 700f).coerceIn(0f, 1f)
+            val release = ((noteSamples - i) / 5000f).coerceIn(0f, 1f)
+            val envelope = minOf(attack, release)
+            val wave = sin(2.0 * PI * frequency * i / sampleRate)
+            samples[offset + i] = (wave * envelope * 4200).toInt().toShort()
+        }
+        offset += noteSamples
+        if (index < frequencies.lastIndex) offset += gapSamples
+    }
+    val track = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+        .setBufferSizeInBytes(samples.size * 2)
+        .setTransferMode(AudioTrack.MODE_STATIC)
+        .build()
+    track.write(samples, 0, samples.size)
+    track.setLoopPoints(0, samples.size, -1)
+    track.setVolume(0.35f)
+    return track
+}
 
 @Composable
 internal fun PracticeReportRecordingScreen(
@@ -68,7 +101,7 @@ internal fun PracticeReportRecordingScreen(
     var pendingFrameCaptures by remember { mutableIntStateOf(0) }
     var finishing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
+    val completionChime = remember { runCatching { createCompletionChime() }.getOrNull() }
     val requiredDurationSeconds = testDurationSeconds ?: selectedMinutes * 60
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -116,13 +149,13 @@ internal fun PracticeReportRecordingScreen(
                 }
             } else {
                 completionSignalActive = false
-                toneGenerator.stopTone()
+                completionChime?.let { it.pause(); it.flush(); it.reloadStaticData() }
                 finishing = false
                 error = "Не удалось сохранить аудиозапись."
             }
         } catch (e: Exception) {
             completionSignalActive = false
-            toneGenerator.stopTone()
+            completionChime?.let { it.pause(); it.flush(); it.reloadStaticData() }
             recording = false
             runCatching { active.release() }
             recorder = null
@@ -151,19 +184,13 @@ internal fun PracticeReportRecordingScreen(
         }
     }
 
-    DisposableEffect(toneGenerator) {
-        onDispose {
-            runCatching { toneGenerator.stopTone() }
-            runCatching { toneGenerator.release() }
-        }
+    DisposableEffect(completionChime) {
+        onDispose { completionChime?.let { runCatching { it.stop(); it.release() } } }
     }
 
     LaunchedEffect(completionSignalActive) {
-        while (completionSignalActive) {
-            runCatching { toneGenerator.startTone(ToneGenerator.TONE_SUP_RINGTONE, 1500) }
-            delay(1400)
-        }
-        runCatching { toneGenerator.stopTone() }
+        if (completionSignalActive) runCatching { completionChime?.play() }
+        else completionChime?.let { runCatching { it.pause(); it.flush(); it.reloadStaticData() } }
     }
 
     LaunchedEffect(recording) {
@@ -316,7 +343,7 @@ internal fun PracticeReportRecordingScreen(
             confirmButton = {
                 Button(onClick = {
                     completionSignalActive = false
-                    runCatching { toneGenerator.stopTone() }
+                    runCatching { completionChime?.let { it.pause(); it.flush(); it.reloadStaticData() } }
                     completionDialogVisible = false
                     val file = pendingFinishedFile
                     if (file != null) {
