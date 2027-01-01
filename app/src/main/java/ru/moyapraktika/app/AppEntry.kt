@@ -273,13 +273,24 @@ fun AppEntry() {
             } else if (page == "История") {
                 VideosListScreen(
                     videos = videos,
-                    isTeacher = false,
+                    isTeacher = session!!.role == "teacher",
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                     loading = busy,
                     errorMessage = error,
                     onBack = { page = "Главная" },
                     onOpen = { video -> openVideo(video) },
-                    onComment = { _, _, _ -> }
+                    onComment = { video, comment, onDone ->
+                        val active = session
+                        if (active != null) scope.launch {
+                            try {
+                                MPSupabase.addVideoComment(active, video.id, comment)
+                                videos = MPSupabase.videos(active)
+                                onDone()
+                            } catch (e: Exception) {
+                                error = e.message ?: "Не удалось отправить комментарий."
+                            }
+                        }
+                    }
                 )
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -540,10 +551,17 @@ fun AppEntry() {
                         if (busy) CircularProgressIndicator(color = MPGreen, modifier = Modifier.align(Alignment.CenterHorizontally))
                     }
                     NavigationBar(containerColor = Color.White) {
-                        val tabs = if (session!!.role == "teacher") listOf("Главная", "Ученики", "Задания", "Отчёты") else listOf("Главная", "Задания", "Отчёты")
-                        val icons = if (session!!.role == "teacher") listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment, Icons.Default.Assessment) else listOf(Icons.Default.Home, Icons.Default.Assignment, Icons.Default.Assessment)
+                        val isTeacher = session!!.role == "teacher"
+                        val tabs = if (isTeacher) listOf("Главная", "Ученики", "Задания", "Отчёты", "Видео") else listOf("Главная", "Задания", "Отчёты", "История")
+                        val icons = if (isTeacher) listOf(Icons.Default.Home, Icons.Default.Groups, Icons.Default.Assignment, Icons.Default.Assessment, Icons.Default.Videocam) else listOf(Icons.Default.Home, Icons.Default.Assignment, Icons.Default.Assessment, Icons.Default.History)
                         tabs.forEachIndexed { i, tab ->
-                            NavigationBarItem(selected = page == tab, onClick = { page = tab }, icon = { Icon(icons[i], null) }, label = { Text(tab, fontSize = 10.sp) })
+                            val destination = if (tab == "Видео") "История" else tab
+                            NavigationBarItem(
+                                selected = page == destination,
+                                onClick = { page = destination },
+                                icon = { Icon(icons[i], null) },
+                                label = { Text(tab, fontSize = 10.sp, maxLines = 1) }
+                            )
                         }
                     }
                 }
