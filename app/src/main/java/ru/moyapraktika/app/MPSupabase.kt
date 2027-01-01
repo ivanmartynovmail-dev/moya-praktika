@@ -193,6 +193,12 @@ object MPSupabase {
                     val confirmed = request("GET", filter, token = s.accessToken)
                     if (confirmed.length() == 0) throw failure
                 }
+                // Do not report success until the completion is visible through the same
+                // query used by the assignment list.
+                val verified = request("GET", filter, token = s.accessToken)
+                if (verified.length() == 0) {
+                    error("Сервер не подтвердил выполнение задания. Проверьте подключение и повторите попытку.")
+                }
             }
         } else {
             request("DELETE", "/rest/v1/assignment_completions?assignment_id=eq.$assignmentId&student_id=eq.$studentId", token = s.accessToken)
