@@ -29,7 +29,8 @@ data class MPAssignment(
     val description: String,
     val createdAt: String,
     val dueDate: String?,
-    val completed: Boolean
+    val completed: Boolean,
+    val completedAt: String? = null
 )
 data class MPVideoComment(val body: String, val createdAt: String)
 data class MPReportFrame(val file: File, val capturedAtSeconds: Int)
@@ -157,13 +158,14 @@ object MPSupabase {
         // RLS limits these rows to students the signed-in user is allowed to access.
         val completionRows = request(
             "GET",
-            "/rest/v1/assignment_completions?select=assignment_id,student_id",
+            "/rest/v1/assignment_completions?select=assignment_id,student_id,completed_at",
             token = s.accessToken
         )
-        val completedKeys = HashSet<String>()
+        val completedAtByKey = HashMap<String, String>()
         for (i in 0 until completionRows.length()) {
             val row = completionRows.getJSONObject(i)
-            completedKeys += "${row.getString("assignment_id")}:${row.getString("student_id")}"
+            val key = "${row.getString("assignment_id")}:${row.getString("student_id")}"
+            completedAtByKey[key] = row.optString("completed_at").takeIf { it.isNotBlank() }
         }
 
         (0 until arr.length()).map { i ->
@@ -175,7 +177,8 @@ object MPSupabase {
                 assignmentId, studentId, st?.optString("display_name") ?: "",
                 o.getString("title"), o.optString("description"), o.optString("created_at"),
                 o.optString("due_date").takeIf { it.isNotBlank() },
-                "${assignmentId}:${studentId}" in completedKeys
+                "${assignmentId}:${studentId}" in completedAtByKey,
+                completedAtByKey["${assignmentId}:${studentId}"]
             )
         }
     }
