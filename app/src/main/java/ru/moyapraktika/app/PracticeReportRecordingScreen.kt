@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -37,7 +38,7 @@ import kotlin.random.Random
 import kotlin.math.PI
 import kotlin.math.sin
 
-private fun createCompletionTone(): ToneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 80)
+private fun createCompletionTone(): ToneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
 
 @Composable
 internal fun PracticeReportRecordingScreen(
@@ -161,10 +162,15 @@ internal fun PracticeReportRecordingScreen(
 
     LaunchedEffect(completionSignalActive) {
         val tone = completionTone
-        if (completionSignalActive && tone != null) {
-            while (completionSignalActive) {
-                runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 850) }
-                delay(1000)
+        if (completionSignalActive) {
+            if (tone == null) {
+                error = "Не удалось включить звуковой сигнал. Проверьте громкость устройства."
+            } else {
+                while (completionSignalActive) {
+                    val started = runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 1000) }.getOrDefault(false)
+                    if (!started) error = "Не удалось воспроизвести сигнал. Проверьте громкость устройства."
+                    delay(1100)
+                }
             }
         } else runCatching { tone?.stopTone() }
     }
@@ -314,8 +320,11 @@ internal fun PracticeReportRecordingScreen(
     if (completionDialogVisible) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Время занятия завершено") },
-            text = { Text("Занятие сохранено. Сигнал будет звучать, пока вы его не выключите.") },
+            title = { Text("Ура! Практика завершена!", color = Color(0xFF176B43), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+            text = { Text("Отличная работа! Ты уделил время музыке и стал ещё на один шаг ближе к своей цели. Продолжай в том же духе! Выключи сигнал, чтобы продолжить.", color = Color(0xFF285B43)) },
+            containerColor = Color(0xFFE8F7EC),
+            titleContentColor = Color(0xFF176B43),
+            textContentColor = Color(0xFF285B43),
             confirmButton = {
                 Button(onClick = {
                     completionSignalActive = false
