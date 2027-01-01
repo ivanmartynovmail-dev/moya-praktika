@@ -83,7 +83,6 @@ fun AppEntry() {
     var reportFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }
     var reportDurationSeconds by remember { mutableIntStateOf(0) }
     var reportStartedAtMillis by remember { mutableLongStateOf(0L) }
-    var reportRequiredDurationSeconds by remember { mutableIntStateOf(20 * 60) }
     var reportStudentComment by remember { mutableStateOf("") }
     var reportUploading by remember { mutableStateOf(false) }
     var reportUploadMessage by remember { mutableStateOf("") }
@@ -188,7 +187,6 @@ fun AppEntry() {
                         reportFrames = frames
                         reportDurationSeconds = duration
                         reportStartedAtMillis = startedAtMillis
-                        reportRequiredDurationSeconds = requiredDurationSeconds
                         reportStudentComment = ""
                         reportUploadMessage = ""
                         val activeSession = session
@@ -516,7 +514,6 @@ fun AppEntry() {
                                         AssignmentCard(
                                             assignment,
                                             showStudent = false,
-                                            onCompleted = { item -> toggleAssignmentCompletion(item) },
                                             onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
                                         )
                                     }
