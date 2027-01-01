@@ -204,7 +204,7 @@ fun AppEntry() {
                                         try {
                                             MPSupabase.completeAssignment(activeSession, matchedAssignment.id, matchedAssignment.studentId, true)
                                             assignments = MPSupabase.assignments(activeSession)
-                                            reportUploadMessage = "Задание отмечено выполненным."
+                                            reportUploadMessage = "🎉 Задание выполнено!"
                                         } catch (e: Exception) {
                                             reportUploadMessage = "Не удалось отметить задание: ${e.message ?: "ошибка сервера"}"
                                         }
