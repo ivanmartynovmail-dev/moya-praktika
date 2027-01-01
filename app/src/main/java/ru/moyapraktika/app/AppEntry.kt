@@ -407,6 +407,7 @@ fun AppEntry() {
                                         studentId = null,
                                         sessions = practiceSessions,
                                         resetAt = null,
+                                        resets = practiceStatsResets,
                                         showReset = false,
                                         onReset = {}
                                     )
@@ -419,6 +420,7 @@ fun AppEntry() {
                                             studentId = student.id,
                                             sessions = practiceSessions,
                                             resetAt = resetAt,
+                                            resets = practiceStatsResets,
                                             showReset = true,
                                             onReset = { resettingStatsStudent = student }
                                         )
