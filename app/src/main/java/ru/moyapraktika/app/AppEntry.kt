@@ -438,6 +438,7 @@ fun AppEntry() {
                                         resetAt = (0 until practiceStatsResets.length()).firstNotNullOfOrNull { index ->
                                             practiceStatsResets.optJSONObject(index)?.takeIf { it.optString("student_id") == currentStudentId }?.optString("reset_at")
                                         },
+                                        resets = practiceStatsResets,
                                         showReset = false,
                                         onReset = {}
                                     )
