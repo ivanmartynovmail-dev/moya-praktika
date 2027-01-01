@@ -122,7 +122,7 @@ internal fun ReportCard(
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                Modifier.fillMaxWidth().then(if (session.role == "teacher") Modifier.clickable { expanded = !expanded } else Modifier),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -139,13 +139,15 @@ internal fun ReportCard(
                             }
                         }
                     }
-                    Text(if (expanded) "Нажмите, чтобы свернуть" else "Нажмите, чтобы открыть отчёт", color = Color(0xFF347B62), fontSize = 11.sp)
+                    if (session.role == "teacher") Text(if (expanded) "Нажмите, чтобы свернуть" else "Нажмите, чтобы открыть отчёт", color = Color(0xFF347B62), fontSize = 11.sp)
                 }
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Свернуть отчёт" else "Развернуть отчёт")
+                if (session.role == "teacher") {
+                    IconButton(onClick = { expanded = !expanded }) {
+                        Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Свернуть отчёт" else "Развернуть отчёт")
+                    }
                 }
             }
-            if (expanded) {
+            if (expanded && session.role == "teacher") {
                 Divider()
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (loadError.isNotBlank()) Text(loadError, color = MaterialTheme.colorScheme.error)
