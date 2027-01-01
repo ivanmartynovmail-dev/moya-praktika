@@ -125,6 +125,21 @@ fun AppEntry() {
         }
     }
 
+    fun toggleAssignmentCompletion(item: MPAssignment) {
+        val active = session ?: return
+        scope.launch {
+            busy = true
+            error = ""
+            try {
+                MPSupabase.completeAssignment(active, item.id, item.studentId, !item.completed)
+                assignments = MPSupabase.assignments(active)
+            } catch (e: Exception) {
+                error = e.message ?: "Не удалось обновить задание."
+            }
+            busy = false
+        }
+    }
+
     LaunchedEffect(session, page) { if (session != null && page != "Запись" && page != "Видео") refresh() }
     LaunchedEffect(session?.userId, session?.expiresAtEpochSeconds) {
         val activeSession = session ?: return@LaunchedEffect
@@ -433,6 +448,7 @@ fun AppEntry() {
                                         AssignmentCard(
                                             assignment,
                                             showStudent = false,
+                                            onCompleted = { item -> toggleAssignmentCompletion(item) },
                                             onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
                                         )
                                     }
@@ -530,17 +546,7 @@ fun AppEntry() {
                                         AssignmentCard(
                                             assignment,
                                             showStudent = false,
-                                            onCompleted = { item ->
-                                                scope.launch {
-                                                    busy = true
-                                                    error = ""
-                                                    try {
-                                                        MPSupabase.completeAssignment(session!!, item.id, item.studentId, !item.completed)
-                                                        refresh()
-                                                    } catch (e: Exception) { error = e.message ?: "Не удалось обновить задание" }
-                                                    busy = false
-                                                }
-                                            },
+                                            onCompleted = { item -> toggleAssignmentCompletion(item) },
                                             onRecord = { item -> videoAssignmentId = item.id; page = "Запись" }
                                         )
                                     }
@@ -816,6 +822,20 @@ private fun AssignmentCard(
             }
             Text(item.title, color = MPInk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             if (item.description.isNotBlank()) Text(item.description, color = MPInk, fontSize = 14.sp)
+            if (onCompleted != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = item.completed,
+                        onCheckedChange = { onCompleted(item) }
+                    )
+                    Text(
+                        if (item.completed) "Задание выполнено" else "Отметить задание выполненным",
+                        color = if (item.completed) Color(0xFF24734F) else MPInk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             if (item.dueDate != null) {
                 Surface(color = if (overdue) Color(0xFFFFDAD6) else Color(0xFFFFE6B0), shape = RoundedCornerShape(12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
