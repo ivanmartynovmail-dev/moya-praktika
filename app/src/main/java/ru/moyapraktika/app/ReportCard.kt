@@ -42,7 +42,7 @@ internal fun ReportCard(
     report: JSONObject,
     session: MPSession,
     onDelete: () -> Unit,
-    onSaveTeacherComment: (String) -> Unit
+    onSaveTeacherComment: (String, (Boolean, String) -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val reportId = report.optString("id")
@@ -64,6 +64,9 @@ internal fun ReportCard(
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var teacherComment by remember(reportId) { mutableStateOf(report.optString("teacher_comment")) }
+    var savingComment by remember(reportId) { mutableStateOf(false) }
+    var commentFeedback by remember(reportId) { mutableStateOf("") }
+    var commentSent by remember(reportId) { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var prepared by remember { mutableStateOf(false) }
     var durationMs by remember { mutableIntStateOf(0) }
@@ -195,8 +198,33 @@ internal fun ReportCard(
                         label = { Text("Ваш комментарий к занятию") },
                         placeholder = { Text("Что получилось хорошо? Над чем поработать дальше?") }
                     )
-                    Button(onClick = { onSaveTeacherComment(teacherComment) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Отправить отзыв ученику")
+                    Button(
+                        onClick = {
+                            savingComment = true
+                            commentFeedback = ""
+                            commentSent = false
+                            onSaveTeacherComment(teacherComment) { success, message ->
+                                savingComment = false
+                                commentSent = success
+                                commentFeedback = message
+                            }
+                        },
+                        enabled = teacherComment.isNotBlank() && !savingComment,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (savingComment) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Отправка…")
+                        } else Text("Отправить отзыв ученику")
+                    }
+                    if (commentFeedback.isNotBlank()) {
+                        Text(
+                            commentFeedback,
+                            color = if (commentSent) Color(0xFF24734F) else MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                        )
                     }
                     TextButton(onClick = { confirmDelete = true }, enabled = !deleting) {
                         Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
