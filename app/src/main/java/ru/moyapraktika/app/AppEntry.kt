@@ -156,9 +156,7 @@ fun AppEntry() {
         Surface(Modifier.fillMaxSize(), color = MPPaper) {
             if (session == null) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(shape = RoundedCornerShape(25.dp), color = MPGreen, modifier = Modifier.size(82.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(43.dp)) }
-                    }
+                    PracticeBrandMark(modifier = Modifier.size(82.dp))
                     Spacer(Modifier.height(22.dp))
                     Text("МОЯ ПРАКТИКА", color = MPInk, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Войдите в свой кабинет", color = MPMuted)
@@ -285,6 +283,8 @@ fun AppEntry() {
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PracticeBrandMark(modifier = Modifier.size(38.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("МОЯ ПРАКТИКА", color = MPInk, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
                             Text(session!!.displayName.ifBlank { if (session!!.role == "teacher") "Преподаватель" else "Ученик" }, color = MPMuted, fontSize = 12.sp)
