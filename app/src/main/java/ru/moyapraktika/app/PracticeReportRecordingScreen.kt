@@ -93,6 +93,7 @@ internal fun PracticeReportRecordingScreen(
             recorder = null
             recording = false
             val file = audioFile
+            val durationAtStop = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
             if (file != null && file.length() > 0) {
                 scope.launch {
                     // CameraX callbacks may still be writing the last snapshot.
@@ -101,7 +102,7 @@ internal fun PracticeReportRecordingScreen(
                         delay(100)
                         waitedMs += 100
                     }
-                    val duration = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
+                    val duration = durationAtStop
                     if (waitForSignalDismiss) {
                         pendingFinishedFile = file
                         pendingFinishedFrames = frames.toList()
