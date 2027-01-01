@@ -998,16 +998,29 @@ private fun PracticeStatisticsCard(
     studentId: String?,
     sessions: JSONArray,
     resetAt: String?,
+    resets: JSONArray,
     showReset: Boolean,
     onReset: () -> Unit
 ) {
     val zone = ZoneId.systemDefault()
-    val resetInstant = resetAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+    val resetInstant = resetAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val resetByStudent = remember(resets) {
+        buildMap<String, Instant> {
+            for (index in 0 until resets.length()) {
+                val item = resets.optJSONObject(index) ?: continue
+                val id = item.optString("student_id")
+                val instant = runCatching { Instant.parse(item.optString("reset_at")) }.getOrNull()
+                if (id.isNotBlank() && instant != null) put(id, instant)
+            }
+        }
+    }
     val entries = (0 until sessions.length()).mapNotNull { index ->
         val item = sessions.optJSONObject(index) ?: return@mapNotNull null
-        if (studentId != null && item.optString("student_id") != studentId) return@mapNotNull null
-        val started = runCatching { java.time.Instant.parse(item.optString("started_at")) }.getOrNull() ?: return@mapNotNull null
-        if (resetInstant != null && !started.isAfter(resetInstant)) return@mapNotNull null
+        val sessionStudentId = item.optString("student_id")
+        if (studentId != null && sessionStudentId != studentId) return@mapNotNull null
+        val started = runCatching { Instant.parse(item.optString("started_at")) }.getOrNull() ?: return@mapNotNull null
+        val effectiveReset = if (studentId == null) resetByStudent[sessionStudentId] else resetInstant
+        if (effectiveReset != null && !started.isAfter(effectiveReset)) return@mapNotNull null
         MPPracticeStatEntry(started.atZone(zone), item.optInt("duration_seconds").coerceAtLeast(0))
     }.sortedByDescending { it.startedAt }
 
@@ -1021,6 +1034,15 @@ private fun PracticeStatisticsCard(
         val minutes = (seconds % 3600) / 60
         return if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин"
     }
+
+    var displayedMonth by remember(studentId, title) { mutableStateOf(today.withDayOfMonth(1)) }
+    var selectedDate by remember(studentId, title) { mutableStateOf(today) }
+    var historyExpanded by remember(studentId, title) { mutableStateOf(false) }
+    val monthDays = displayedMonth.lengthOfMonth()
+    val firstOffset = displayedMonth.dayOfWeek.value - 1
+    val weeks = (firstOffset + monthDays + 6) / 7
+    val entriesByDate = entries.groupBy { it.startedAt.toLocalDate() }
+    val selectedEntries = entriesByDate[selectedDate].orEmpty()
 
     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1039,17 +1061,81 @@ private fun PracticeStatisticsCard(
                 }
             }
             HorizontalDivider(color = Color(0xFFE8EEF2))
-            Text("Занятия по дням", color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            if (entries.isEmpty()) {
-                Text("После следующей практики здесь появится история занятий.", color = MPMuted, fontSize = 12.sp)
-            } else {
-                entries.forEach { entry ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.startedAt.format(DateTimeFormatter.ofPattern("d MMMM, EEEE", java.util.Locale("ru"))), color = MPInk, fontSize = 12.sp)
-                            Text(entry.startedAt.format(DateTimeFormatter.ofPattern("HH:mm")), color = MPMuted, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("История практики", color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { displayedMonth = displayedMonth.minusMonths(1); selectedDate = displayedMonth }) {
+                    Icon(Icons.Default.ChevronLeft, contentDescription = "Предыдущий месяц", tint = MPGreen)
+                }
+                Text(displayedMonth.format(DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale("ru"))), color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                IconButton(onClick = { displayedMonth = displayedMonth.plusMonths(1); selectedDate = displayedMonth }) {
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Следующий месяц", tint = MPGreen)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
+                    Text(it, color = MPMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            repeat(weeks) { week ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(7) { weekday ->
+                        val dayNumber = week * 7 + weekday - firstOffset + 1
+                        if (dayNumber in 1..monthDays) {
+                            val date = displayedMonth.withDayOfMonth(dayNumber)
+                            val hasPractice = entriesByDate[date]?.isNotEmpty() == true
+                            val isSelected = selectedDate == date
+                            Card(
+                                onClick = { selectedDate = date },
+                                modifier = Modifier.weight(1f).height(37.dp),
+                                shape = RoundedCornerShape(9.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = when {
+                                        isSelected -> Color(0xFFDDF4EF)
+                                        hasPractice -> Color(0xFFF0F8F5)
+                                        else -> Color(0xFFF6F8FA)
+                                    }
+                                )
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        Text(dayNumber.toString(), color = if (isSelected) MPGreen else MPInk, fontSize = 11.sp, fontWeight = if (isSelected || hasPractice) FontWeight.Bold else FontWeight.Normal)
+                                        if (hasPractice) Box(Modifier.size(4.dp).background(MPGreen, RoundedCornerShape(50)))
+                                    }
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f).height(37.dp))
                         }
+                    }
+                }
+            }
+            Text(selectedDate.format(DateTimeFormatter.ofPattern("d MMMM", java.util.Locale("ru"))), color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            if (selectedEntries.isEmpty()) {
+                Text("В этот день занятий не было.", color = MPMuted, fontSize = 11.sp)
+            } else {
+                selectedEntries.forEach { entry ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(entry.startedAt.format(DateTimeFormatter.ofPattern("HH:mm")), color = MPMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Text(duration(entry.durationSeconds), color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                }
+            }
+            TextButton(onClick = { historyExpanded = !historyExpanded }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(if (historyExpanded) "Свернуть историю" else "Вся история занятий", color = MPGreen, fontSize = 12.sp)
+                Icon(if (historyExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = MPGreen)
+            }
+            if (historyExpanded) {
+                if (entries.isEmpty()) {
+                    Text("После следующей практики здесь появится история занятий.", color = MPMuted, fontSize = 12.sp)
+                } else {
+                    entries.forEach { entry ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.startedAt.format(DateTimeFormatter.ofPattern("d MMMM, EEEE", java.util.Locale("ru"))), color = MPInk, fontSize = 12.sp)
+                                Text(entry.startedAt.format(DateTimeFormatter.ofPattern("HH:mm")), color = MPMuted, fontSize = 11.sp)
+                            }
+                            Text(duration(entry.durationSeconds), color = MPInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
                     }
                 }
             }
