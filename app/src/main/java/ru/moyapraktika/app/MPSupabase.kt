@@ -161,7 +161,7 @@ object MPSupabase {
             "/rest/v1/assignment_completions?select=assignment_id,student_id,completed_at",
             token = s.accessToken
         )
-        val completedAtByKey = HashMap<String, String>()
+        val completedAtByKey = HashMap<String, String?>()
         for (i in 0 until completionRows.length()) {
             val row = completionRows.getJSONObject(i)
             val key = "${row.getString("assignment_id")}:${row.getString("student_id")}"
