@@ -184,7 +184,7 @@ internal fun PracticeReportRecordingScreen(
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = { if (recording) stopAndFinish() else onBack() }) { Text("← Назад") }
+        TextButton(enabled = !finishing, onClick = { if (recording) stopAndFinish() else onBack() }) { Text("← Назад") }
         Text("Отчёт о занятии", style = MaterialTheme.typography.headlineSmall)
         Text("Выберите длительность практики и формат отчёта.")
         Text("Продолжительность занятия", style = MaterialTheme.typography.titleMedium)
@@ -227,7 +227,7 @@ internal fun PracticeReportRecordingScreen(
                 } else stopAndFinish()
             },
             modifier = Modifier.fillMaxWidth().height(54.dp),
-            enabled = audioGranted && (mode == "audio" || (cameraGranted && imageCapture != null)) || recording
+            enabled = !finishing && (audioGranted && (mode == "audio" || (cameraGranted && imageCapture != null)) || recording)
         ) {
             Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null)
             Spacer(Modifier.width(8.dp))
@@ -261,7 +261,7 @@ internal fun PracticeReportRecordingScreen(
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Mic, null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(if (recording) "Идёт запись" else "Готово к записи", style = MaterialTheme.typography.titleLarge)
+                Text(when { finishing -> "Сохраняем последние фотокадры…"; recording -> "Идёт запись"; else -> "Готово к записи" }, style = MaterialTheme.typography.titleLarge)
                 Text(String.format("%02d:%02d", seconds / 60, seconds % 60), style = MaterialTheme.typography.displaySmall)
                 Text("План: $selectedMinutes минут · фотокадров: ${frames.size}", style = MaterialTheme.typography.bodySmall)
             }
