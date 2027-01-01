@@ -195,12 +195,13 @@ fun AppEntry() {
                         if (activeSession != null && !assignmentId.isNullOrBlank() && duration >= selectedMinutes * 60) {
                             val matchedAssignment = assignments.firstOrNull { it.id == assignmentId }
                             if (matchedAssignment != null) {
-                                assignments = assignments.map { if (it.id == assignmentId) it.copy(completed = true) else it }
                                 scope.launch {
                                     try {
                                         MPSupabase.completeAssignment(activeSession, matchedAssignment.id, matchedAssignment.studentId, true)
                                         assignments = MPSupabase.assignments(activeSession)
                                     } catch (e: Exception) {
+                                        // Keep the server as the source of truth if completion fails.
+                                        runCatching { assignments = MPSupabase.assignments(activeSession) }
                                         error = "Практика завершена, но не удалось отметить задание: ${e.message ?: "ошибка"}"
                                     }
                                 }
