@@ -38,6 +38,7 @@ import kotlin.random.Random
 @Composable
 internal fun PracticeReportRecordingScreen(
     plannedMinutes: Int,
+    testDurationSeconds: Int? = null,
     onFinished: (File, List<MPReportFrame>, Int, Long, Int) -> Unit,
     onBack: () -> Unit
 ) {
@@ -61,7 +62,8 @@ internal fun PracticeReportRecordingScreen(
     var pendingFrameCaptures by remember { mutableIntStateOf(0) }
     var finishing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }
+    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
+    val requiredDurationSeconds = testDurationSeconds ?: selectedMinutes * 60
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         audioGranted = result[Manifest.permission.RECORD_AUDIO] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -93,7 +95,7 @@ internal fun PracticeReportRecordingScreen(
                         delay(100)
                         waitedMs += 100
                     }
-                    onFinished(file, frames.toList(), ((System.currentTimeMillis() - startedAt) / 1000).toInt(), startedAt, selectedMinutes)
+                    onFinished(file, frames.toList(), ((System.currentTimeMillis() - startedAt) / 1000).toInt(), startedAt, requiredDurationSeconds)
                     finishing = false
                 }
             } else {
@@ -138,7 +140,7 @@ internal fun PracticeReportRecordingScreen(
             while (recording) {
                 delay(1000)
                 seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
-                if (seconds >= selectedMinutes * 60 && !completionSignalPlayed) {
+                if (seconds >= requiredDurationSeconds && !completionSignalPlayed) {
                     completionSignalPlayed = true
                     runCatching { toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 900) }
                     delay(950)
@@ -187,11 +189,13 @@ internal fun PracticeReportRecordingScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TextButton(enabled = !finishing, onClick = { if (recording) stopAndFinish() else onBack() }) { Text("← Назад") }
         Text("Отчёт о занятии", style = MaterialTheme.typography.headlineSmall)
-        Text("Выберите длительность практики и формат отчёта.")
-        Text("Продолжительность занятия", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(10, 15, 20, 30).forEach { minutes ->
-                FilterChip(selected = selectedMinutes == minutes, onClick = { if (!recording) selectedMinutes = minutes }, label = { Text("$minutes мин") }, enabled = !recording, modifier = Modifier.weight(1f))
+        Text(if (testDurationSeconds != null) "Тестовый режим: занятие длится 5 секунд." else "Выберите длительность практики и формат отчёта.")
+        if (testDurationSeconds == null) {
+            Text("Продолжительность занятия", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 15, 20, 30).forEach { minutes ->
+                    FilterChip(selected = selectedMinutes == minutes, onClick = { if (!recording) selectedMinutes = minutes }, label = { Text("$minutes мин") }, enabled = !recording, modifier = Modifier.weight(1f))
+                }
             }
         }
         Button(
@@ -264,7 +268,7 @@ internal fun PracticeReportRecordingScreen(
                 Icon(Icons.Default.Mic, null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(when { finishing -> "Сохраняем последние фотокадры…"; recording -> "Идёт запись"; else -> "Готово к записи" }, style = MaterialTheme.typography.titleLarge)
                 Text(String.format("%02d:%02d", seconds / 60, seconds % 60), style = MaterialTheme.typography.displaySmall)
-                Text("План: $selectedMinutes минут · фотокадров: ${frames.size}", style = MaterialTheme.typography.bodySmall)
+                Text(if (testDurationSeconds != null) "План: 5 секунд · фотокадров: ${frames.size}" else "План: $selectedMinutes минут · фотокадров: ${frames.size}", style = MaterialTheme.typography.bodySmall)
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
