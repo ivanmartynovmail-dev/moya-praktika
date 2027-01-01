@@ -160,8 +160,8 @@ internal fun PracticeReportRecordingScreen(
 
     LaunchedEffect(completionSignalActive) {
         while (completionSignalActive) {
-            runCatching { toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 1000) }
-            delay(1050)
+            runCatching { toneGenerator.startTone(ToneGenerator.TONE_SUP_RINGTONE, 1500) }
+            delay(1400)
         }
         runCatching { toneGenerator.stopTone() }
     }
