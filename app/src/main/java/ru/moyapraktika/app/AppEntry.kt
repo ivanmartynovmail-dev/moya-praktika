@@ -192,6 +192,22 @@ fun AppEntry() {
                         reportPlannedMinutes = selectedMinutes
                         reportStudentComment = ""
                         reportUploadMessage = ""
+                        val activeSession = session
+                        val assignmentId = videoAssignmentId
+                        if (activeSession != null && !assignmentId.isNullOrBlank() && duration >= selectedMinutes * 60) {
+                            val matchedAssignment = assignments.firstOrNull { it.id == assignmentId }
+                            if (matchedAssignment != null) {
+                                assignments = assignments.map { if (it.id == assignmentId) it.copy(completed = true) else it }
+                                scope.launch {
+                                    try {
+                                        MPSupabase.completeAssignment(activeSession, matchedAssignment.id, matchedAssignment.studentId, true)
+                                        assignments = MPSupabase.assignments(activeSession)
+                                    } catch (e: Exception) {
+                                        error = "Практика завершена, но не удалось отметить задание: ${e.message ?: "ошибка"}"
+                                    }
+                                }
+                            }
+                        }
                         page = "Отчёт"
                     },
                     onBack = { page = "Главная"; videoAssignmentId = null }
@@ -428,7 +444,7 @@ fun AppEntry() {
                                             } catch (e: Exception) { error = e.message ?: "Не удалось удалить отчёт." }
                                             busy = false
                                         }
-                                    }, onSaveTeacherComment = { comment ->
+                                    }, onSaveTeacherComment = { comment, onResult ->
                                         val active = session
                                         val reportId = report.optString("id")
                                         if (active != null && reportId.isNotBlank()) scope.launch {
@@ -437,9 +453,14 @@ fun AppEntry() {
                                             try {
                                                 MPSupabase.updatePracticeReportTeacherComment(active, reportId, comment)
                                                 practiceReports = MPSupabase.practiceReports(active)
-                                            } catch (e: Exception) { error = e.message ?: "Не удалось отправить отзыв ученику." }
+                                                onResult(true, "Отзыв отправлен ученику.")
+                                            } catch (e: Exception) {
+                                                val message = e.message ?: "Не удалось отправить отзыв ученику."
+                                                error = message
+                                                onResult(false, message)
+                                            }
                                             busy = false
-                                        }
+                                        } else onResult(false, "Не удалось определить отчёт или сессию.")
                                     })
                                 }
                                 Spacer(Modifier.height(8.dp))
