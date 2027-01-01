@@ -60,6 +60,7 @@ internal fun ReportCard(
     var frameUrls by remember(reportId) { mutableStateOf<List<String?>>(emptyList()) }
     var loading by remember(reportId) { mutableStateOf(false) }
     var loadError by remember(reportId) { mutableStateOf("") }
+    var loadAttempt by remember(reportId) { mutableIntStateOf(0) }
     var selectedFrame by remember { mutableIntStateOf(-1) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -73,7 +74,7 @@ internal fun ReportCard(
     var positionMs by remember { mutableIntStateOf(0) }
     val player = remember(reportId) { MediaPlayer() }
 
-    LaunchedEffect(reportId, expanded) {
+    LaunchedEffect(reportId, expanded, loadAttempt) {
         if (expanded && audioUrl == null && !loading) {
             loading = true
             try {
@@ -125,7 +126,7 @@ internal fun ReportCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (student.isNotBlank()) Text(student, color = Color(0xFF347B62), style = MaterialTheme.typography.titleMedium)
+                    if (student.isNotBlank()) Text(student, color = Color(0xFF16B8AD), style = MaterialTheme.typography.titleMedium)
                     Text(if (report.optString("report_mode") == "audio_photos") "Аудио + фотокадры" else "Аудиозапись", style = MaterialTheme.typography.titleSmall)
                     Text("Отправлено: ${formatMoscowTime(sentAt)} МСК", color = Color.Gray, fontSize = 11.sp)
                     Text("Запись: ${formatMoscowTime(startedAt)} МСК · ${report.optInt("duration_seconds") / 60} мин ${report.optInt("duration_seconds") % 60} сек", color = Color.Gray, fontSize = 11.sp)
@@ -189,7 +190,7 @@ internal fun ReportCard(
                     }
                 }
                 if (session.role == "teacher") {
-                    Text("ОБРАТНАЯ СВЯЗЬ УЧЕНИКУ", color = Color(0xFF24734F), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("ОБРАТНАЯ СВЯЗЬ УЧЕНИКУ", color = Color(0xFF16B8AD), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     OutlinedTextField(
                         value = teacherComment,
                         onValueChange = { teacherComment = it },
