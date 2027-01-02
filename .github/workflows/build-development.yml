@@ -12,6 +12,7 @@ on:
     branches:
       - v0.2-development
       - feature/audio-photo-reports
+      - fix/practice-completion-and-branding
 
 permissions:
   contents: read
