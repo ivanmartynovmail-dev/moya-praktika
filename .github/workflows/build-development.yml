@@ -7,10 +7,12 @@ on:
       - v0.2-development
       - feature/audio-photo-reports
       - design/student-dashboard-refresh
+      - fix/practice-completion-and-branding
   pull_request:
     branches:
       - v0.2-development
       - feature/audio-photo-reports
+      - fix/practice-completion-and-branding
 
 permissions:
   contents: read
@@ -41,6 +43,12 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      # Keep the development signing key stable so new APKs can update the installed app.
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: moya-praktika-debug-keystore-v1
       - name: Type-check Supabase Edge Functions
         run: |
           deno check supabase/functions/bootstrap-teacher/index.ts

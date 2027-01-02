@@ -3,6 +3,8 @@ package ru.moyapraktika.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -22,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -29,12 +32,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.camera.view.PreviewView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.random.Random
+import kotlin.math.PI
+import kotlin.math.sin
+
+private fun createCompletionTone(): ToneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
 
 @Composable
 internal fun PracticeReportRecordingScreen(
     plannedMinutes: Int,
+    testDurationSeconds: Int? = null,
     onFinished: (File, List<MPReportFrame>, Int, Long, Int) -> Unit,
     onBack: () -> Unit
 ) {
@@ -54,6 +63,18 @@ internal fun PracticeReportRecordingScreen(
     var startedAt by remember { mutableLongStateOf(0L) }
     var seconds by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
+    var completionSignalPlayed by remember { mutableStateOf(false) }
+    var completionSignalActive by remember { mutableStateOf(false) }
+    var completionDialogVisible by remember { mutableStateOf(false) }
+    var pendingFinishedFile by remember { mutableStateOf<File?>(null) }
+    var pendingFinishedFrames by remember { mutableStateOf(emptyList<MPReportFrame>()) }
+    var pendingFinishedDuration by remember { mutableIntStateOf(0) }
+    var pendingFinishedStartedAt by remember { mutableLongStateOf(0L) }
+    var pendingFrameCaptures by remember { mutableIntStateOf(0) }
+    var finishing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val completionTone = remember { runCatching { createCompletionTone() }.getOrNull() }
+    val requiredDurationSeconds = testDurationSeconds ?: selectedMinutes * 60
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         audioGranted = result[Manifest.permission.RECORD_AUDIO] == true || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -66,8 +87,10 @@ internal fun PracticeReportRecordingScreen(
         permissionLauncher.launch(requested.toTypedArray())
     }
 
-    fun stopAndFinish() {
+    fun stopAndFinish(waitForSignalDismiss: Boolean = false) {
+        if (finishing) return
         val active = recorder ?: return
+        finishing = true
         try {
             active.stop()
             active.reset()
@@ -75,12 +98,40 @@ internal fun PracticeReportRecordingScreen(
             recorder = null
             recording = false
             val file = audioFile
-            if (file != null && file.length() > 0) onFinished(file, frames.toList(), ((System.currentTimeMillis() - startedAt) / 1000).toInt(), startedAt, selectedMinutes)
-            else error = "Не удалось сохранить аудиозапись."
+            val durationAtStop = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
+            if (file != null && file.length() > 0) {
+                scope.launch {
+                    // CameraX callbacks may still be writing the last snapshot.
+                    var waitedMs = 0
+                    while (pendingFrameCaptures > 0 && waitedMs < 5000) {
+                        delay(100)
+                        waitedMs += 100
+                    }
+                    val duration = if (waitForSignalDismiss) maxOf(durationAtStop, requiredDurationSeconds) else durationAtStop
+                    if (waitForSignalDismiss) {
+                        pendingFinishedFile = file
+                        pendingFinishedFrames = frames.toList()
+                        pendingFinishedDuration = duration
+                        pendingFinishedStartedAt = startedAt
+                        completionDialogVisible = true
+                    } else {
+                        onFinished(file, frames.toList(), duration, startedAt, requiredDurationSeconds)
+                    }
+                    finishing = false
+                }
+            } else {
+                completionSignalActive = false
+                completionTone?.stopTone()
+                finishing = false
+                error = "Не удалось сохранить аудиозапись."
+            }
         } catch (e: Exception) {
+            completionSignalActive = false
+            completionTone?.stopTone()
             recording = false
             runCatching { active.release() }
             recorder = null
+            finishing = false
             error = "Ошибка завершения записи: ${e.localizedMessage}"
         }
     }
@@ -105,12 +156,35 @@ internal fun PracticeReportRecordingScreen(
         }
     }
 
+    DisposableEffect(completionTone) {
+        onDispose { completionTone?.let { runCatching { it.stopTone(); it.release() } } }
+    }
+
+    LaunchedEffect(completionSignalActive) {
+        val tone = completionTone
+        if (completionSignalActive) {
+            if (tone == null) {
+                error = "Не удалось включить звуковой сигнал. Проверьте громкость устройства."
+            } else {
+                while (completionSignalActive) {
+                    val started = runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 1000) }.getOrDefault(false)
+                    if (!started) error = "Не удалось воспроизвести сигнал. Проверьте громкость устройства."
+                    delay(1100)
+                }
+            }
+        } else runCatching { tone?.stopTone() }
+    }
+
     LaunchedEffect(recording) {
         if (recording) {
             while (recording) {
                 delay(1000)
                 seconds = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
-                if (seconds >= selectedMinutes * 60) stopAndFinish()
+                if (seconds >= requiredDurationSeconds && !completionSignalPlayed) {
+                    completionSignalPlayed = true
+                    completionSignalActive = true
+                    stopAndFinish(waitForSignalDismiss = true)
+                }
             }
         }
     }
@@ -124,14 +198,22 @@ internal fun PracticeReportRecordingScreen(
                 val capturedAt = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
                 val dir = File(context.filesDir, "practice_reports").apply { mkdirs() }
                 val frameFile = File(dir, "frame_${System.currentTimeMillis()}.jpg")
-                capture.takePicture(OutputFileOptions.Builder(frameFile).build(), executor, object : ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                        frames.add(MPReportFrame(frameFile, capturedAt))
-                    }
-                    override fun onError(exception: ImageCaptureException) {
-                        error = "Не удалось сделать фотокадр: ${exception.message}"
-                    }
-                })
+                pendingFrameCaptures += 1
+                try {
+                    capture.takePicture(OutputFileOptions.Builder(frameFile).build(), executor, object : ImageCapture.OnImageSavedCallback {
+                        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                            frames.add(MPReportFrame(frameFile, capturedAt))
+                            pendingFrameCaptures = (pendingFrameCaptures - 1).coerceAtLeast(0)
+                        }
+                        override fun onError(exception: ImageCaptureException) {
+                            pendingFrameCaptures = (pendingFrameCaptures - 1).coerceAtLeast(0)
+                            error = "Не удалось сделать фотокадр: ${exception.message}"
+                        }
+                    })
+                } catch (e: Exception) {
+                    pendingFrameCaptures = (pendingFrameCaptures - 1).coerceAtLeast(0)
+                    error = "Не удалось сделать фотокадр: ${e.localizedMessage}"
+                }
             }
         }
     }
@@ -144,13 +226,15 @@ internal fun PracticeReportRecordingScreen(
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = { if (recording) stopAndFinish() else onBack() }) { Text("← Назад") }
+        TextButton(enabled = !finishing && !completionDialogVisible, onClick = { if (recording) stopAndFinish() else onBack() }) { Text("← Назад") }
         Text("Отчёт о занятии", style = MaterialTheme.typography.headlineSmall)
-        Text("Выберите длительность практики и формат отчёта.")
-        Text("Продолжительность занятия", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(10, 15, 20, 30).forEach { minutes ->
-                FilterChip(selected = selectedMinutes == minutes, onClick = { if (!recording) selectedMinutes = minutes }, label = { Text("$minutes мин") }, enabled = !recording, modifier = Modifier.weight(1f))
+        Text(if (testDurationSeconds != null) "Тестовый режим: занятие длится 5 секунд." else "Выберите длительность практики и формат отчёта.")
+        if (testDurationSeconds == null) {
+            Text("Продолжительность занятия", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 15, 20, 30).forEach { minutes ->
+                    FilterChip(selected = selectedMinutes == minutes, onClick = { if (!recording) selectedMinutes = minutes }, label = { Text("$minutes мин") }, enabled = !recording, modifier = Modifier.weight(1f))
+                }
             }
         }
         Button(
@@ -177,6 +261,12 @@ internal fun PracticeReportRecordingScreen(
                         audioFile = file
                         frames.clear()
                         seconds = 0
+                        completionSignalPlayed = false
+                        completionSignalActive = false
+                        completionDialogVisible = false
+                        pendingFinishedFile = null
+                        pendingFrameCaptures = 0
+                        finishing = false
                         startedAt = System.currentTimeMillis()
                         recorder = audio
                         recording = true
@@ -184,7 +274,7 @@ internal fun PracticeReportRecordingScreen(
                 } else stopAndFinish()
             },
             modifier = Modifier.fillMaxWidth().height(54.dp),
-            enabled = audioGranted && (mode == "audio" || (cameraGranted && imageCapture != null)) || recording
+            enabled = !finishing && (audioGranted && (mode == "audio" || (cameraGranted && imageCapture != null)) || recording)
         ) {
             Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null)
             Spacer(Modifier.width(8.dp))
@@ -218,12 +308,43 @@ internal fun PracticeReportRecordingScreen(
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Mic, null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(if (recording) "Идёт запись" else "Готово к записи", style = MaterialTheme.typography.titleLarge)
+                Text(when { finishing -> "Сохраняем последние фотокадры…"; recording -> "Идёт запись"; else -> "Готово к записи" }, style = MaterialTheme.typography.titleLarge)
                 Text(String.format("%02d:%02d", seconds / 60, seconds % 60), style = MaterialTheme.typography.displaySmall)
-                Text("План: $selectedMinutes минут · фотокадров: ${frames.size}", style = MaterialTheme.typography.bodySmall)
+                Text(if (testDurationSeconds != null) "План: 5 секунд · фотокадров: ${frames.size}" else "План: $selectedMinutes минут · фотокадров: ${frames.size}", style = MaterialTheme.typography.bodySmall)
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
 
+    }
+
+    if (completionDialogVisible) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Ура! Практика завершена!", color = Color(0xFF176B43), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+            text = { Text("Отличная работа! Ты уделил время музыке и стал ещё на один шаг ближе к своей цели. Продолжай в том же духе! Выключи сигнал, чтобы продолжить.", color = Color(0xFF285B43)) },
+            containerColor = Color(0xFFE8F7EC),
+            titleContentColor = Color(0xFF176B43),
+            textContentColor = Color(0xFF285B43),
+            confirmButton = {
+                Button(onClick = {
+                    completionSignalActive = false
+                    runCatching { completionTone?.stopTone() }
+                    completionDialogVisible = false
+                    val file = pendingFinishedFile
+                    if (file != null) {
+                        onFinished(
+                            file,
+                            pendingFinishedFrames,
+                            pendingFinishedDuration,
+                            pendingFinishedStartedAt,
+                            requiredDurationSeconds
+                        )
+                    }
+                    pendingFinishedFile = null
+                }) {
+                    Text("Выключить сигнал и продолжить")
+                }
+            }
+        )
     }
 }

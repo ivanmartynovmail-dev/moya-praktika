@@ -42,7 +42,7 @@ internal fun ReportCard(
     report: JSONObject,
     session: MPSession,
     onDelete: () -> Unit,
-    onSaveTeacherComment: (String) -> Unit
+    onSaveTeacherComment: (String, (Boolean, String) -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val reportId = report.optString("id")
@@ -60,17 +60,21 @@ internal fun ReportCard(
     var frameUrls by remember(reportId) { mutableStateOf<List<String?>>(emptyList()) }
     var loading by remember(reportId) { mutableStateOf(false) }
     var loadError by remember(reportId) { mutableStateOf("") }
+    var loadAttempt by remember(reportId) { mutableIntStateOf(0) }
     var selectedFrame by remember { mutableIntStateOf(-1) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var teacherComment by remember(reportId) { mutableStateOf(report.optString("teacher_comment")) }
+    var savingComment by remember(reportId) { mutableStateOf(false) }
+    var commentFeedback by remember(reportId) { mutableStateOf("") }
+    var commentSent by remember(reportId) { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var prepared by remember { mutableStateOf(false) }
     var durationMs by remember { mutableIntStateOf(0) }
     var positionMs by remember { mutableIntStateOf(0) }
     val player = remember(reportId) { MediaPlayer() }
 
-    LaunchedEffect(reportId, expanded) {
+    LaunchedEffect(reportId, expanded, loadAttempt) {
         if (expanded && audioUrl == null && !loading) {
             loading = true
             try {
@@ -118,11 +122,11 @@ internal fun ReportCard(
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                Modifier.fillMaxWidth().then(if (session.role == "teacher") Modifier.clickable { expanded = !expanded } else Modifier),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (student.isNotBlank()) Text(student, color = Color(0xFF347B62), style = MaterialTheme.typography.titleMedium)
+                    if (student.isNotBlank()) Text(student, color = Color(0xFF16B8AD), style = MaterialTheme.typography.titleMedium)
                     Text(if (report.optString("report_mode") == "audio_photos") "Аудио + фотокадры" else "Аудиозапись", style = MaterialTheme.typography.titleSmall)
                     Text("Отправлено: ${formatMoscowTime(sentAt)} МСК", color = Color.Gray, fontSize = 11.sp)
                     Text("Запись: ${formatMoscowTime(startedAt)} МСК · ${report.optInt("duration_seconds") / 60} мин ${report.optInt("duration_seconds") % 60} сек", color = Color.Gray, fontSize = 11.sp)
@@ -135,13 +139,15 @@ internal fun ReportCard(
                             }
                         }
                     }
-                    Text(if (expanded) "Нажмите, чтобы свернуть" else "Нажмите, чтобы открыть отчёт", color = Color(0xFF347B62), fontSize = 11.sp)
+                    if (session.role == "teacher") Text(if (expanded) "Нажмите, чтобы свернуть" else "Нажмите, чтобы открыть отчёт", color = Color(0xFF347B62), fontSize = 11.sp)
                 }
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Свернуть отчёт" else "Развернуть отчёт")
+                if (session.role == "teacher") {
+                    IconButton(onClick = { expanded = !expanded }) {
+                        Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Свернуть отчёт" else "Развернуть отчёт")
+                    }
                 }
             }
-            if (expanded) {
+            if (expanded && session.role == "teacher") {
                 Divider()
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (loadError.isNotBlank()) Text(loadError, color = MaterialTheme.colorScheme.error)
@@ -186,7 +192,7 @@ internal fun ReportCard(
                     }
                 }
                 if (session.role == "teacher") {
-                    Text("ОБРАТНАЯ СВЯЗЬ УЧЕНИКУ", color = Color(0xFF24734F), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("ОБРАТНАЯ СВЯЗЬ УЧЕНИКУ", color = Color(0xFF16B8AD), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     OutlinedTextField(
                         value = teacherComment,
                         onValueChange = { teacherComment = it },
@@ -195,8 +201,33 @@ internal fun ReportCard(
                         label = { Text("Ваш комментарий к занятию") },
                         placeholder = { Text("Что получилось хорошо? Над чем поработать дальше?") }
                     )
-                    Button(onClick = { onSaveTeacherComment(teacherComment) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Отправить отзыв ученику")
+                    Button(
+                        onClick = {
+                            savingComment = true
+                            commentFeedback = ""
+                            commentSent = false
+                            onSaveTeacherComment(teacherComment) { success, message ->
+                                savingComment = false
+                                commentSent = success
+                                commentFeedback = message
+                            }
+                        },
+                        enabled = teacherComment.isNotBlank() && !savingComment,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (savingComment) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Отправка…")
+                        } else Text("Отправить отзыв ученику")
+                    }
+                    if (commentFeedback.isNotBlank()) {
+                        Text(
+                            commentFeedback,
+                            color = if (commentSent) Color(0xFF24734F) else MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                        )
                     }
                     TextButton(onClick = { confirmDelete = true }, enabled = !deleting) {
                         Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)

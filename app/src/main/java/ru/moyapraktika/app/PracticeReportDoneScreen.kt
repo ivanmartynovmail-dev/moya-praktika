@@ -47,7 +47,23 @@ internal fun PracticeReportDoneScreen(
             if (uploading) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
             else Text(if (uploadMessage == "Отчёт отправлен преподавателю.") "Отчёт отправлен" else "Отправить преподавателю")
         }
-        if (uploadMessage.isNotBlank()) Text(uploadMessage, color = if (uploadMessage.startsWith("Отчёт отправлен")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        if (uploadMessage.startsWith("🎉")) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFE8F6EC))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Ура! Задание выполнено!", color = androidx.compose.ui.graphics.Color(0xFF24734F), style = MaterialTheme.typography.titleLarge)
+                    Text("Ты отлично поработал! Каждая такая практика делает тебя увереннее. Продолжай в том же духе!", color = androidx.compose.ui.graphics.Color(0xFF286344))
+                }
+            }
+        } else if (uploadMessage.isNotBlank()) {
+            Text(
+                uploadMessage,
+                color = if (uploadMessage.startsWith("Отчёт отправлен")) androidx.compose.ui.graphics.Color(0xFF24734F) else MaterialTheme.colorScheme.error
+            )
+        }
         OutlinedButton(onClick = onHome, modifier = Modifier.fillMaxWidth()) { Text("На главный экран") }
     }
 }
