@@ -93,6 +93,20 @@ fun AppEntry() {
     var reportUploading by remember { mutableStateOf(false) }
     var reportUploadMessage by remember { mutableStateOf("") }
 
+    DisposableEffect(Unit) {
+        MPSupabase.setSessionExpiredListener { userId, message ->
+            scope.launch {
+                if (session?.userId == userId) {
+                    MPSupabase.clearSession(context)
+                    session = null
+                    page = "Главная"
+                    error = message
+                }
+            }
+        }
+        onDispose { MPSupabase.setSessionExpiredListener(null) }
+    }
+
     fun openVideo(video: MPVideo) {
         val activeSession = session ?: return
         scope.launch {
@@ -151,6 +165,7 @@ fun AppEntry() {
             }
             return@LaunchedEffect
         }
+        var refreshFailures = 0
         while (session?.userId == activeSession.userId) {
             val secondsUntilRefresh = (activeSession.expiresAtEpochSeconds - System.currentTimeMillis() / 1000 - 60).coerceAtLeast(0)
             if (secondsUntilRefresh > 0) delay(secondsUntilRefresh * 1000)
@@ -158,8 +173,16 @@ fun AppEntry() {
                 session = MPSupabase.refreshSession(context, activeSession)
                 error = ""
                 break
+            } catch (e: SessionExpiredException) {
+                MPSupabase.clearSession(context)
+                session = null
+                page = "Главная"
+                error = e.message ?: "Сессия истекла. Войдите снова."
+                break
             } catch (e: Exception) {
                 error = e.message ?: "Не удалось обновить сессию. Проверьте подключение."
+                refreshFailures++
+                if (refreshFailures >= 5) break
                 delay(30_000)
             }
         }
@@ -182,7 +205,16 @@ fun AppEntry() {
                         scope.launch {
                             busy = true; error = ""
                             try { session = MPSupabase.signIn(context, email, password); page = "Главная" }
-                            catch (e: Exception) { val message = e.message.orEmpty(); val normalized = message.lowercase(); error = if (normalized.contains("invalid") || normalized.contains("credential") || normalized.contains("password") || normalized.contains("unauthorized") || normalized.contains("401") || normalized.contains("status 400") || normalized.contains("http 400")) "Неверный логин или пароль" else message.ifBlank { "Не удалось войти. Проверьте подключение." } }
+                            catch (e: Exception) {
+                                val invalidCredentials = e is SupabaseHttpException &&
+                                    e.statusCode == 400 &&
+                                    (e.errorCode == "invalid_credentials" || e.message.contains("invalid login credentials", ignoreCase = true))
+                                error = if (invalidCredentials) {
+                                    "Неверный логин или пароль"
+                                } else {
+                                    e.message ?: "Не удалось войти. Проверьте подключение."
+                                }
+                            }
                             busy = false
                         }
                     }, enabled = !busy && email.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp)) {
